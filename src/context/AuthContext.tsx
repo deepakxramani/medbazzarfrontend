@@ -1,162 +1,131 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  type ReactNode,
+} from 'react';
+import { STORAGE_KEYS } from '@/lib/constants';
+import { safeJsonParse } from '@/lib/utils';
+import type { AdminUser, UserProfile } from '@/types';
 
-interface UserData {
-  username?: string;
-  [key: string]: unknown;
+interface AuthContextValue {
+  user: UserProfile | null;
+  displayName: string;
+  isUserAuthenticated: boolean;
+  loginUser: (userData: UserProfile) => void;
+  updateUser: (partial: Partial<UserProfile>) => void;
+  logoutUser: () => void;
+
+  admin: AdminUser | null;
+  isAdminAuthenticated: boolean;
+  loginAdmin: (adminData: AdminUser) => void;
+  logoutAdmin: () => void;
 }
 
-const AuthContext = createContext(null);
+const AuthContext = createContext<AuthContextValue | null>(null);
 
-// ─── LocalStorage Helpers ─────────────────────────────────────────────────────
-const STORAGE_KEYS = {
-  USER: 'user-data',
-  CART: 'cart-products',
-  ADMIN: 'ADMIN',
-};
+function loadInitialUser(): UserProfile | null {
+  const current = safeJsonParse<UserProfile | null>(STORAGE_KEYS.USER, null);
+  if (current && (current.mobileno || current.username)) return current;
 
-const safeParseJSON = (key, fallback = {}) => {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    return fallback;
+  // One-time migration from legacy { [mobileno]: userData } format
+  const legacy = safeJsonParse<Record<string, UserProfile>>(STORAGE_KEYS.LEGACY_USER, {});
+  const first = Object.values(legacy)[0];
+  if (first && (first.mobileno || first.username)) {
+    return first;
   }
-};
+  return null;
+}
 
-// ─── Provider ─────────────────────────────────────────────────────────────────
-export function AuthProvider({ children }) {
-  // ── User State ──────────────────────────────────────────────────────────────
-  const [user, setUserState] = useState(() => safeParseJSON(STORAGE_KEYS.USER, {}));
+function loadInitialAdmin(): AdminUser | null {
+  const current = safeJsonParse<AdminUser | null>(STORAGE_KEYS.ADMIN, null);
+  if (current && (current.emailid || current.adminname)) return current;
 
-  // ── Admin State ─────────────────────────────────────────────────────────────
-  const [admin, setAdminState] = useState(() => safeParseJSON(STORAGE_KEYS.ADMIN, null));
+  const legacy = safeJsonParse<AdminUser | null>(STORAGE_KEYS.LEGACY_ADMIN, null);
+  if (legacy && (legacy.emailid || legacy.adminname)) return legacy;
+  return null;
+}
 
-  // ── Cart State ──────────────────────────────────────────────────────────────
-  const [cart, setCartState] = useState(() => safeParseJSON(STORAGE_KEYS.CART, {}));
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<UserProfile | null>(loadInitialUser);
+  const [admin, setAdmin] = useState<AdminUser | null>(loadInitialAdmin);
 
-  // ── Persist user to localStorage whenever it changes ────────────────────────
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
+    try {
+      if (user) {
+        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.USER);
+      }
+      localStorage.removeItem(STORAGE_KEYS.LEGACY_USER);
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
   }, [user]);
 
-  // ── Persist admin to localStorage whenever it changes ───────────────────────
   useEffect(() => {
-    if (admin) {
-      localStorage.setItem(STORAGE_KEYS.ADMIN, JSON.stringify(admin));
-    } else {
-      localStorage.removeItem(STORAGE_KEYS.ADMIN);
+    try {
+      if (admin) {
+        localStorage.setItem(STORAGE_KEYS.ADMIN, JSON.stringify(admin));
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.ADMIN);
+      }
+      localStorage.removeItem(STORAGE_KEYS.LEGACY_ADMIN);
+    } catch {
+      // Ignore storage errors
     }
   }, [admin]);
 
-  // ── Persist cart to localStorage whenever it changes ────────────────────────
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.CART, JSON.stringify(cart));
-  }, [cart]);
-
-  // ── User Actions ────────────────────────────────────────────────────────────
-
-  /** Login / register: save user details keyed by mobileno */
-  const loginUser = useCallback((mobileno, userData) => {
-    setUserState((prev) => ({ ...prev, [mobileno]: userData }));
+  const loginUser = useCallback((userData: UserProfile) => {
+    setUser(userData);
   }, []);
 
-  /** Logout: clear all user data */
+  const updateUser = useCallback((partial: Partial<UserProfile>) => {
+    setUser((prev) => (prev ? { ...prev, ...partial } : (partial as UserProfile)));
+  }, []);
+
   const logoutUser = useCallback(() => {
-    setUserState({});
-    localStorage.removeItem(STORAGE_KEYS.USER);
+    setUser(null);
   }, []);
 
-  // ── Admin Actions ───────────────────────────────────────────────────────────
-
-  /** Admin login: save admin details */
-  const loginAdmin = useCallback((adminData) => {
-    setAdminState(adminData);
+  const loginAdmin = useCallback((adminData: AdminUser) => {
+    setAdmin(adminData);
   }, []);
 
-  /** Admin logout: clear admin data */
   const logoutAdmin = useCallback(() => {
-    setAdminState(null);
-    localStorage.removeItem(STORAGE_KEYS.ADMIN);
+    setAdmin(null);
   }, []);
 
-  // ── Cart Actions ────────────────────────────────────────────────────────────
+  const displayName = useMemo(() => {
+    const raw = user?.username?.trim();
+    if (!raw) return '';
+    return raw.split(/\s+/)[0] || '';
+  }, [user?.username]);
 
-  /** Add or update a product in the cart */
-  const addToCart = useCallback((productdetailid, product) => {
-    setCartState((prev) => ({ ...prev, [productdetailid]: product }));
-  }, []);
-
-  /** Remove a product from the cart */
-  const removeFromCart = useCallback((productdetailid) => {
-    setCartState((prev) => {
-      const next = { ...prev };
-      delete next[productdetailid];
-      return next;
-    });
-  }, []);
-
-  /** Clear the entire cart */
-  const clearCart = useCallback(() => {
-    setCartState({});
-    localStorage.removeItem(STORAGE_KEYS.CART);
-  }, []);
-
-  // ── Derived Values ──────────────────────────────────────────────────────────
-
-  /** First user entry (matches old `Object.values(user)[0]`) */
-  const userData = (Object.values(user)[0] as UserData) || null;
-
-  /** Short display name (first word of username) */
-  const displayName = (() => {
-    try {
-      return userData?.username?.split(' ')[0] || '';
-    } catch {
-      return '';
-    }
-  })();
-
-  /** Cart product keys (for badge count, etc.) */
-  const cartKeys = Object.keys(cart);
-
-  /** Cart product values */
-  const cartItems = Object.values(cart);
-
-  /** Cart item count */
-  const cartCount = cartKeys.length;
-
-  const value = {
-    // user
-    user,
-    userData,
-    displayName,
-    loginUser,
-    logoutUser,
-
-    // admin
-    admin,
-    loginAdmin,
-    logoutAdmin,
-
-    // cart
-    cart,
-    cartKeys,
-    cartItems,
-    cartCount,
-    addToCart,
-    removeFromCart,
-    clearCart,
-  };
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      displayName,
+      isUserAuthenticated: Boolean(user?.mobileno),
+      loginUser,
+      updateUser,
+      logoutUser,
+      admin,
+      isAdminAuthenticated: Boolean(admin?.emailid || admin?.adminname),
+      loginAdmin,
+      logoutAdmin,
+    }),
+    [user, displayName, loginUser, updateUser, logoutUser, admin, loginAdmin, logoutAdmin],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-// ─── Hook ─────────────────────────────────────────────────────────────────────
-export function useAuth() {
+export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error('useAuth must be used within an <AuthProvider>');
-  }
+  if (!ctx) throw new Error('useAuth must be used within an <AuthProvider>');
   return ctx;
 }
-
-export default AuthContext;

@@ -1,254 +1,116 @@
-import { useState, useEffect } from 'react';
-import { Button, Grid, TextField, Avatar } from '@mui/material';
-import { FormControl, Select, MenuItem, InputLabel } from '@mui/material';
-import { useStyles } from './ProductDetailsCss';
-import TitleComponent from '../../components/admin/TitleComponent';
-import { postData, getData } from '../../services/FetchNodeServices';
-import Swal from 'sweetalert2';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
-import { useMemo } from 'react';
-import ClearIcon from '@mui/icons-material/Clear';
+import { Loader2, RotateCcw } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { getData, postData } from '@/services/api';
+import {
+  OFFER_TYPES,
+  PACKAGING_TYPES,
+  PRODUCT_TYPES,
+  WEIGHT_TYPES,
+} from '@/lib/constants';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import type { Brand, Category, Concern, Product, SubCategory } from '@/types';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { MultiImageUpload } from '@/components/admin/ImageUpload';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 export default function ProductDetails() {
-  const modules = useMemo(
+  useDocumentTitle('Add Product Details');
+
+  const quillModules = useMemo(
     () => ({
-      toolbar: {
-        container: [
-          [{ header: [1, 2, 3, 4, 5, 6, false] }],
-          ['bold', 'italic', 'underline', 'strike'],
-          [
-            { list: 'ordered' },
-            { list: 'bullet' },
-            { indent: '-1' },
-            { indent: '+1' },
-          ],
-          ['image', 'link', 'video'],
-          [
-            {
-              color: [
-                '#000000',
-                '#e60000',
-                '#ff9900',
-                '#ffff00',
-                '#008a00',
-                '#0066cc',
-                '#9933ff',
-                '#ffffff',
-                '#facccc',
-                '#ffebcc',
-                '#ffffcc',
-                '#cce8cc',
-                '#cce0f5',
-                '#ebd6ff',
-                '#bbbbbb',
-                '#f06666',
-                '#ffc266',
-                '#ffff66',
-                '#66b966',
-                '#66a3e0',
-                '#c285ff',
-                '#888888',
-                '#a10000',
-                '#b26b00',
-                '#b2b200',
-                '#006100',
-                '#0047b2',
-                '#6b24b2',
-                '#444444',
-                '#5c0000',
-                '#663d00',
-                '#666600',
-                '#003700',
-                '#002966',
-                '#3d1466',
-              ],
-            },
-          ],
-        ],
-      },
+      toolbar: [
+        [{ header: [2, 3, 4, false] }],
+        ['bold', 'italic', 'underline', 'strike'],
+        [{ list: 'ordered' }, { list: 'bullet' }],
+        ['link'],
+        ['clean'],
+      ],
     }),
     [],
   );
 
-  const [picture, setPicture] = useState({ file: [], bytes: '' });
-  interface ProductDetailsError {
-    categoryId?: string | null;
-    subCategoryId?: string | null;
-    brandId?: string | null;
-    productId?: string | null;
-    productSubName?: string | null;
-    concern?: string | null;
-    description?: string | null;
-    weight?: string | null;
-    weightType?: string | null;
-    Type?: string | null;
-    packaging?: string | null;
-    quantity?: string | null;
-    price?: string | null;
-    offerPrice?: string | null;
-    offerType?: string | null;
-    picture?: string | null;
-  }
-  const [error, setError] = useState<ProductDetailsError>({});
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [subCategories, setSubCategories] = useState<SubCategory[]>([]);
+  const [brands, setBrands] = useState<Brand[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [concerns, setConcerns] = useState<Concern[]>([]);
+
   const [categoryId, setCategoryId] = useState('');
   const [subCategoryId, setSubCategoryId] = useState('');
   const [brandId, setBrandId] = useState('');
   const [productId, setProductId] = useState('');
-  const [categoryList, setCategoryList] = useState([]);
-  const [subCategoryList, setSubCategoryList] = useState([]);
-  const [brandList, setBrandList] = useState([]);
-  const [productList, setProductList] = useState([]);
   const [productSubName, setProductSubName] = useState('');
+  const [concernId, setConcernId] = useState('');
+  const [description, setDescription] = useState('');
   const [weight, setWeight] = useState('');
   const [weightType, setWeightType] = useState('');
-  const [Type, setType] = useState('');
-  const [description, setDescription] = useState('');
+  const [type, setType] = useState('');
+  const [packaging, setPackaging] = useState('');
   const [quantity, setQuantity] = useState('');
   const [price, setPrice] = useState('');
   const [offerPrice, setOfferPrice] = useState('');
   const [offerType, setOfferType] = useState('');
-  const [packaging, setPackaging] = useState('');
-  const [concernId, setConcernId] = useState('');
-  const [concernList, setConcernList] = useState([]);
+  const [files, setFiles] = useState<File[]>([]);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
 
-  const fetchAllCategory = async () => {
-    var result = await getData('category/display_all_category');
-    if (result.status) {
-      setCategoryList(result.data);
-    }
-  };
-  useEffect(function () {
-    fetchAllCategory();
+  useEffect(() => {
+    Promise.all([
+      getData<Category[]>('category/display_all_category'),
+      getData<Concern[]>('concern/display_all_concerns'),
+    ]).then(([catRes, concernRes]) => {
+      if (catRes.ok && catRes.status && Array.isArray(catRes.data)) setCategories(catRes.data);
+      if (concernRes.ok && concernRes.status && Array.isArray(concernRes.data))
+        setConcerns(concernRes.data);
+    });
   }, []);
 
-  const fillAllCategory = () => {
-    return categoryList.map((item) => {
-      return (
-        <MenuItem key={item.categoryid} value={item.categoryid}>
-          {item.categoryname}
-        </MenuItem>
-      );
-    });
+  const handleCategoryChange = async (cid: string) => {
+    setCategoryId(cid);
+    setSubCategoryId('');
+    setBrandId('');
+    setProductId('');
+    setBrands([]);
+    setProducts([]);
+    const res = await postData<SubCategory[]>(
+      'subcategory/fetch_all_subcategory_by_categoryid',
+      { categoryid: cid },
+    );
+    setSubCategories(res.ok && res.status && Array.isArray(res.data) ? res.data : []);
   };
 
-  const handleCategoryChange = (event) => {
-    setCategoryId(event.target.value);
-    fetchAllSubCategory(event.target.value);
-  };
-  const handleSubCategoryChange = (event) => {
-    setSubCategoryId(event.target.value);
-    fetchAllBrands(event.target.value);
-  };
-  const handleBrandChange = (event) => {
-    setBrandId(event.target.value);
-    fetchAllProducts(event.target.value);
-  };
-  const fetchAllSubCategory = async (cid) => {
-    try {
-      console.log(cid);
-      var result = await postData(
-        'subcategory/fetch_all_subcategory_by_categoryid',
-        { categoryid: cid },
-      );
-      if (result && result.status) {
-        // console.log(result.data)
-        setSubCategoryList(result.data);
-      }
-    } catch (error) {
-      console.error('Error fetching subcategories:', error);
-      // Handle the error as needed, e.g., show an error message to the user
-    }
+  const handleSubCategoryChange = async (sid: string) => {
+    setSubCategoryId(sid);
+    setBrandId('');
+    setProductId('');
+    setProducts([]);
+    const res = await postData<Brand[]>(
+      'brands/fetch_all_brands_by_subcategoryid',
+      { subcategoryid: sid },
+    );
+    setBrands(res.ok && res.status && Array.isArray(res.data) ? res.data : []);
   };
 
-  const fillAllSubCategory = () => {
-    return subCategoryList.map((item) => {
-      // console.log(item)
-      return (
-        <MenuItem key={item.subcategoryid} value={item.subcategoryid}>
-          {item.subcategoryname}
-        </MenuItem>
-      );
-    });
-  };
-
-  const fetchAllBrands = async (sid) => {
-    var result = await postData('brands/fetch_all_brands_by_subcategoryid', {
-      subcategoryid: sid,
-    });
-    if (result && result.status) {
-      setBrandList(result.data);
-    }
-  };
-
-  const fillAllBrands = () => {
-    return brandList.map((item) => {
-      return (
-        <MenuItem key={item.brandid} value={item.brandid}>
-          {item.brandname}
-        </MenuItem>
-      );
-    });
-  };
-
-  const fetchAllProducts = async (bid) => {
-    var result = await postData('products/fetch_all_products_by_brandid', {
+  const handleBrandChange = async (bid: string) => {
+    setBrandId(bid);
+    setProductId('');
+    const res = await postData<Product[]>('products/fetch_all_products_by_brandid', {
       brandid: bid,
     });
-    if (result && result.status) {
-      setProductList(result.data);
-    }
-  };
-
-  const fillAllProducts = () => {
-    return productList.map((item) => {
-      return (
-        <MenuItem key={item.productid} value={item.productid}>
-          {item.productname}
-        </MenuItem>
-      );
-    });
-  };
-
-  const fetchAllConcern = async () => {
-    var result = await getData('concern/display_all_concerns');
-    if (result && result.status) {
-      setConcernList(result.data);
-    }
-  };
-  useEffect(function () {
-    fetchAllConcern();
-  }, []);
-
-  const fillAllConcerns = () => {
-    return concernList.map((item) => {
-      return (
-        <MenuItem key={item.concernid} value={item.concernid}>
-          {item.concernname}
-        </MenuItem>
-      );
-    });
-  };
-
-  const handlePicture = (event) => {
-    // alert(JSON.stringify(event.target.files))
-    // console.log(event.target.files)
-    if (Object.values(event.target.files).length < 3) {
-      Swal.fire({
-        icon: 'info',
-        title: 'Please upload 3 or more files...',
-        timer: 1500,
-      });
-    } else {
-      setPicture({
-        file: Object.values(event.target.files),
-        bytes: event.target.files,
-      });
-    }
-  };
-
-  const handleError = (label, msg) => {
-    setError((prev) => ({ ...prev, [label]: msg }));
+    setProducts(res.ok && res.status && Array.isArray(res.data) ? res.data : []);
   };
 
   const handleReset = () => {
@@ -256,6 +118,9 @@ export default function ProductDetails() {
     setSubCategoryId('');
     setBrandId('');
     setProductId('');
+    setSubCategories([]);
+    setBrands([]);
+    setProducts([]);
     setProductSubName('');
     setConcernId('');
     setDescription('');
@@ -267,662 +132,350 @@ export default function ProductDetails() {
     setPrice('');
     setOfferPrice('');
     setOfferType('');
-    setPicture({ file: [], bytes: '' });
+    setFiles([]);
+    setErrors({});
   };
 
-  const handleSubmit = async () => {
-    // alert(category.length)
-    var submit = true;
-    if (categoryId.length === 0) {
-      handleError('categoryId', 'Please select category!');
-      submit = false;
-      console.log(error);
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const next: Record<string, string> = {};
+    if (!categoryId) next.categoryId = 'Required';
+    if (!subCategoryId) next.subCategoryId = 'Required';
+    if (!brandId) next.brandId = 'Required';
+    if (!productId) next.productId = 'Required';
+    if (!productSubName.trim()) next.productSubName = 'Required';
+    if (!concernId) next.concernId = 'Required';
+    if (!description.replace(/<[^>]*>/g, '').trim()) next.description = 'Description is required.';
+    if (!weight.trim() || Number(weight) <= 0) next.weight = 'Enter a valid weight.';
+    if (!weightType) next.weightType = 'Required';
+    if (!type) next.type = 'Required';
+    if (!packaging) next.packaging = 'Required';
+    if (!quantity.trim() || Number(quantity) < 0) next.quantity = 'Enter valid stock qty.';
+    const pNum = Number(price);
+    const oNum = Number(offerPrice || 0);
+    if (!price.trim() || !Number.isFinite(pNum) || pNum <= 0) {
+      next.price = 'Enter a valid MRP > 0.';
     }
-    if (subCategoryId.length === 0) {
-      handleError('subCategoryId', 'Please select subcategory!');
-      submit = false;
-      console.log(error);
+    if (offerPrice.trim() && (!Number.isFinite(oNum) || oNum < 0 || oNum > pNum)) {
+      next.offerPrice = 'Offer price must be between 0 and MRP.';
     }
-    if (brandId.length === 0) {
-      handleError('brandId', 'Please select brand!');
-      submit = false;
-      console.log(error);
+    if (!offerType) next.offerType = 'Required';
+    if (files.length < 3) next.picture = 'Upload at least 3 product images.';
+
+    setErrors(next);
+    if (Object.keys(next).length > 0) {
+      toast.error('Please fix the highlighted fields.');
+      return;
     }
-    if (productId.length === 0) {
-      handleError('productId', 'Please select product!');
-      submit = false;
-      console.log(error);
-    }
-    if (productSubName.length === 0) {
-      handleError('productSubName', 'Please input product subname!');
-      submit = false;
-      console.log(error);
-    }
-    if (concernId.length === 0) {
-      handleError('concern', 'Please select concern!');
-      submit = false;
-      console.log(error);
-    }
-    if (description.length === 0) {
-      handleError('description', 'Please input description!');
-      submit = false;
-      console.log(error);
-    }
-    if (weight.length === 0) {
-      handleError('weight', 'Please input weight!');
-      submit = false;
-      console.log(error);
-    }
-    if (weightType.length === 0) {
-      handleError('weightType', 'Please select weight type!');
-      submit = false;
-      console.log(error);
-    }
-    if (Type.length === 0) {
-      handleError('Type', 'Please select type!');
-      submit = false;
-      console.log(error);
-    }
-    if (packaging.length === 0) {
-      handleError('packaging', 'Please select packaging!');
-      submit = false;
-      console.log(error);
-    }
-    if (quantity.length === 0) {
-      handleError('quantity', 'Please input quantity!');
-      submit = false;
-      console.log(error);
-    }
-    if (price.length === 0) {
-      handleError('price', 'Please input price!');
-      submit = false;
-      console.log(error);
-    }
-    if (offerPrice.length === 0) {
-      handleError('offerPrice', 'Please input offer price!');
-      submit = false;
-      console.log(error);
-    }
-    if (offerType.length === 0) {
-      handleError('offerType', 'Please select offer type!');
-      submit = false;
-      console.log(error);
-    }
-    if (picture.file.length < 3) {
-      Swal.fire({
-        icon: 'info',
-        title: 'Please upload 3 pictures atleast!',
-        timer: 1500,
-        toast: true,
-      });
-      handleError('picture', 'Please choose atleast 3 pictures!');
-      setPicture({ file: [], bytes: '' });
-      submit = false;
-    }
-    if (submit) {
-      var formData = new FormData();
-      formData.append('categoryid', categoryId);
-      formData.append('subcategoryid', subCategoryId);
-      formData.append('brandid', brandId);
-      formData.append('productid', productId);
-      formData.append('productsubname', productSubName);
-      formData.append('concernid', concernId);
-      formData.append('description', description);
-      formData.append('weight', weight);
-      formData.append('weighttype', weightType);
-      formData.append('type', Type);
-      formData.append('packaging', packaging);
-      formData.append('qty', quantity);
-      formData.append('price', price);
-      formData.append('offerprice', offerPrice);
-      formData.append('offertype', offerType);
-      picture?.file?.forEach((item, i) => {
-        formData.append('picture' + i, item);
-      });
-      var result = await postData(
-        'productdetails/submit_product_details',
-        formData,
-      );
-      // console.log(result.status)
-      // alert(result.message)
-    }
-    if (result.status) {
-      Swal.fire({
-        icon: 'success',
-        title: result.message,
-        timer: 1500,
-        toast: true,
-      });
+
+    const formData = new FormData();
+    formData.append('categoryid', categoryId);
+    formData.append('subcategoryid', subCategoryId);
+    formData.append('brandid', brandId);
+    formData.append('productid', productId);
+    formData.append('productsubname', productSubName.trim());
+    formData.append('concernid', concernId);
+    formData.append('description', description);
+    formData.append('weight', weight.trim());
+    formData.append('weighttype', weightType);
+    formData.append('type', type);
+    formData.append('packaging', packaging);
+    formData.append('qty', quantity.trim());
+    formData.append('price', String(pNum));
+    formData.append('offerprice', String(oNum));
+    formData.append('offertype', offerType);
+    files.forEach((f, i) => formData.append(`picture${i}`, f));
+
+    setSubmitting(true);
+    const res = await postData('productdetails/submit_product_details', formData);
+    setSubmitting(false);
+
+    if (res.ok && res.status) {
+      toast.success(res.message || 'Product details added!');
+      handleReset();
     } else {
-      Swal.fire({
-        icon: 'error',
-        title: result.message,
-        timer: 1500,
-        toast: true,
-      });
+      toast.error(res.message || 'Failed to add product details.');
     }
   };
-
-  const showImages = () => {
-    return picture?.file?.map((item, index) => {
-      return (
-        <div style={{ margin: 2 }}>
-          <ClearIcon
-            key={index}
-            onClick={() => removeImage(index)}
-            style={{
-              position: 'relative',
-              top: 28,
-              left: 35,
-              zIndex: 50,
-              color: '#FF0000',
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          />
-          <Avatar
-            key={index}
-            src={URL.createObjectURL(item)}
-            variant='rounded'
-            style={{ width: 60 }}
-          />
-        </div>
-      );
-    });
-  };
-  const removeImage = (index) => {
-    const newFileArray = picture.file.filter((_, i) => i !== index);
-    setPicture({ ...picture, file: newFileArray });
-  };
-
-  useEffect(function () {
-    showImages();
-  });
 
   return (
-    <div style={useStyles.root}>
-      <div style={useStyles.box}>
-        <Grid container spacing={3}>
-          <Grid item xs={12}>
-            <TitleComponent
-              title='Insert Product Details'
-              logo='logo.png'
-              listicon='list.png'
-              page='/admindashboard/displayallproductdetails'
-            />
-          </Grid>
+    <div className="max-w-4xl">
+      <AdminPageHeader
+        title="Add Product Details (SKU)"
+        subtitle="Configure variant pricing, packaging, rich description, and gallery images."
+        backTo="/admindashboard/displayallproductdetails"
+      />
 
-          <Grid item xs={3}>
-            <FormControl fullWidth>
-              <InputLabel>Category</InputLabel>
-              <Select
-                label='Category'
-                value={categoryId}
-                error={!!error.categoryId}
-                onFocus={() => handleError('categoryId', null)}
-                onChange={handleCategoryChange}
-              >
-                {fillAllCategory()}
+      <Card className="p-6">
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Taxonomy */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="space-y-1.5">
+              <Label>Category *</Label>
+              <Select value={categoryId} onValueChange={handleCategoryChange}>
+                <SelectTrigger error={Boolean(errors.categoryId)}>
+                  <SelectValue placeholder="Category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map((c) => (
+                    <SelectItem key={c.categoryid} value={String(c.categoryid)}>
+                      {c.categoryname}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
-              {error.categoryId ? (
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontFamily: 'kanit',
-                    margin: '2%',
-                    color: '#d32f2f',
-                  }}
-                >
-                  {' '}
-                  {error.categoryId}
-                </span>
-              ) : (
-                <></>
-              )}
-            </FormControl>
-          </Grid>
+            </div>
 
-          <Grid item xs={3}>
-            <FormControl fullWidth>
-              <InputLabel>Sub Category</InputLabel>
+            <div className="space-y-1.5">
+              <Label>Sub-category *</Label>
               <Select
-                label='Sub Category'
                 value={subCategoryId}
-                onChange={handleSubCategoryChange}
-                onFocus={() => handleError('subCategoryId', null)}
-                error={!!error.subCategoryId}
+                disabled={!categoryId}
+                onValueChange={handleSubCategoryChange}
               >
-                {fillAllSubCategory()}
+                <SelectTrigger error={Boolean(errors.subCategoryId)}>
+                  <SelectValue placeholder="Sub-category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {subCategories.map((s) => (
+                    <SelectItem key={s.subcategoryid} value={String(s.subcategoryid)}>
+                      {s.subcategoryname}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
-              {error.subCategoryId ? (
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontFamily: 'kanit',
-                    margin: '2%',
-                    color: '#d32f2f',
-                  }}
-                >
-                  {' '}
-                  {error.subCategoryId}
-                </span>
-              ) : (
-                <></>
-              )}
-            </FormControl>
-          </Grid>
+            </div>
 
-          <Grid item xs={3}>
-            <FormControl fullWidth>
-              <InputLabel>Brand</InputLabel>
-              <Select
-                label='Brand'
-                value={brandId}
-                onChange={handleBrandChange}
-                onFocus={() => handleError('brandId', null)}
-                error={!!error.brandId}
-              >
-                {fillAllBrands()}
+            <div className="space-y-1.5">
+              <Label>Brand *</Label>
+              <Select value={brandId} disabled={!subCategoryId} onValueChange={handleBrandChange}>
+                <SelectTrigger error={Boolean(errors.brandId)}>
+                  <SelectValue placeholder="Brand" />
+                </SelectTrigger>
+                <SelectContent>
+                  {brands.map((b) => (
+                    <SelectItem key={b.brandid} value={String(b.brandid)}>
+                      {b.brandname}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
-              {error.brandId ? (
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontFamily: 'kanit',
-                    margin: '2%',
-                    color: '#d32f2f',
-                  }}
-                >
-                  {' '}
-                  {error.brandId}
-                </span>
-              ) : (
-                <></>
-              )}
-            </FormControl>
-          </Grid>
+            </div>
 
-          <Grid item xs={3}>
-            <FormControl fullWidth>
-              <InputLabel>Product</InputLabel>
-              <Select
-                label='Product'
-                value={productId}
-                onChange={(event) => setProductId(event.target.value)}
-                onFocus={() => handleError('productId', null)}
-                error={!!error.productId}
-              >
-                {fillAllProducts()}
+            <div className="space-y-1.5">
+              <Label>Product *</Label>
+              <Select value={productId} disabled={!brandId} onValueChange={setProductId}>
+                <SelectTrigger error={Boolean(errors.productId)}>
+                  <SelectValue placeholder="Product" />
+                </SelectTrigger>
+                <SelectContent>
+                  {products.map((p) => (
+                    <SelectItem key={p.productid} value={String(p.productid)}>
+                      {p.productname}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
-              {error.productId ? (
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontFamily: 'kanit',
-                    margin: '2%',
-                    color: '#d32f2f',
-                  }}
-                >
-                  {' '}
-                  {error.productId}
-                </span>
-              ) : (
-                <></>
-              )}
-            </FormControl>
-          </Grid>
+            </div>
+          </div>
 
-          <Grid item xs={6}>
-            <TextField
-              value={productSubName}
-              onFocus={() => handleError('productSubName', null)}
-              error={!!error.productSubName}
-              helperText={
-                <span
-                  style={{
-                    color: '#d32f2f',
-                    fontSize: 12,
-                    fontFamily: 'Kanit',
-                  }}
-                >
-                  {error.productSubName}
-                </span>
-              }
-              onChange={(event) => setProductSubName(event.target.value)}
-              label='Product Subname'
-              fullWidth
-            />
-          </Grid>
-
-          <Grid item xs={6}>
-            <FormControl fullWidth>
-              <InputLabel>Concern</InputLabel>
-              <Select
-                label='Concern'
-                value={concernId}
-                onChange={(event) => setConcernId(event.target.value)}
-                onFocus={() => handleError('concern', null)}
-                error={!!error.concern}
-              >
-                {fillAllConcerns()}
-              </Select>
-              {error.concern ? (
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontFamily: 'Kanit',
-                    margin: '2%',
-                    color: '#d32f2f',
-                  }}
-                >
-                  {' '}
-                  {error.concern}
-                </span>
-              ) : (
-                <></>
-              )}
-            </FormControl>
-          </Grid>
-
-          <Grid item xs={12}>
-            <div style={{ height: 'auto' }}>
-              <ReactQuill
-                placeholder='Description'
-                modules={modules}
-                theme='snow'
-                value={description}
-                onChange={(e) => setDescription(e)}
-                style={{ height: 100, overflowY: 'scroll' }}
+          {/* Variant & Concern */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="pd-subname">Variant / Sub-name *</Label>
+              <Input
+                id="pd-subname"
+                placeholder="e.g. Neem & Turmeric, Pack of 2"
+                value={productSubName}
+                error={Boolean(errors.productSubName)}
+                onChange={(e) => setProductSubName(e.target.value)}
               />
             </div>
-          </Grid>
 
-          <Grid item xs={3}>
-            <TextField
-              value={weight}
-              onFocus={() => handleError('weight', null)}
-              error={!!error.weight}
-              helperText={
-                <span
-                  style={{
-                    color: '#d32f2f',
-                    fontSize: 12,
-                    fontFamily: 'Kanit',
-                  }}
-                >
-                  {error.weight}
-                </span>
-              }
-              onChange={(event) => setWeight(event.target.value)}
-              label='Weight'
-              fullWidth
-            />
-          </Grid>
-
-          <Grid item xs={3}>
-            <FormControl fullWidth>
-              <InputLabel>Weight Type</InputLabel>
-              <Select
-                label='Weight Type'
-                value={weightType}
-                onChange={(event) => setWeightType(event.target.value)}
-                onFocus={() => handleError('weightType', null)}
-                error={!!error.weightType}
-              >
-                <MenuItem value='mg'>mg</MenuItem>
-                <MenuItem value='ml'>ml</MenuItem>
-                <MenuItem value='liter'>liter</MenuItem>
-                <MenuItem value='mm'>mm</MenuItem>
-                <MenuItem value='gm'>gm</MenuItem>
-                <MenuItem value='kg'>kg</MenuItem>
+            <div className="space-y-1.5">
+              <Label>Health Concern *</Label>
+              <Select value={concernId} onValueChange={setConcernId}>
+                <SelectTrigger error={Boolean(errors.concernId)}>
+                  <SelectValue placeholder="Select concern" />
+                </SelectTrigger>
+                <SelectContent>
+                  {concerns.map((c) => (
+                    <SelectItem key={c.concernid} value={String(c.concernid)}>
+                      {c.concernname}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
-              {error.weightType ? (
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontFamily: 'kanit',
-                    margin: '2%',
-                    color: '#d32f2f',
-                  }}
-                >
-                  {' '}
-                  {error.weightType}
-                </span>
-              ) : (
-                <></>
-              )}
-            </FormControl>
-          </Grid>
+            </div>
+          </div>
 
-          <Grid item xs={3}>
-            <FormControl fullWidth>
-              <InputLabel>Type</InputLabel>
-              <Select
-                label='Type'
-                value={Type}
-                onChange={(event) => setType(event.target.value)}
-                onFocus={(event) => handleError('Type', null)}
-                error={!!error.Type}
-              >
-                <MenuItem value='Tablet'>Tablet</MenuItem>
-                <MenuItem value='Capsule'>Capsule</MenuItem>
-                <MenuItem value='Respule'>Respule</MenuItem>
-                <MenuItem value='Syrup'>Syrup</MenuItem>
-                <MenuItem value='Drop'>Drop</MenuItem>
-                <MenuItem value='Lotion'>Lotion</MenuItem>
-                <MenuItem value='Powder'>Powder</MenuItem>
-                <MenuItem value='Oil'>Oil</MenuItem>
-                <MenuItem value='Gel'>Gel</MenuItem>
-                <MenuItem value='Spray'>Spray</MenuItem>
-                <MenuItem value='Cream'>Cream</MenuItem>
-                <MenuItem value='Juice'>Juice</MenuItem>
-                <MenuItem value='Bar'>Bar</MenuItem>
-                <MenuItem value='Inhaler'>Inhaler</MenuItem>
-                <MenuItem value='Injection'>Injection</MenuItem>
-                <MenuItem value='Patches'>Patches</MenuItem>
-                <MenuItem value='Other'>Other</MenuItem>
-              </Select>
-              {error.Type ? (
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontFamily: 'kanit',
-                    margin: '2%',
-                    color: '#d32f2f',
-                  }}
-                >
-                  {' '}
-                  {error.Type}
-                </span>
-              ) : (
-                <></>
-              )}
-            </FormControl>
-          </Grid>
-
-          <Grid item xs={3}>
-            <FormControl fullWidth>
-              <InputLabel>Packaging</InputLabel>
-              <Select
-                label='Packaging'
-                value={packaging}
-                onChange={(event) => setPackaging(event.target.value)}
-                onFocus={(event) => handleError('packaging', null)}
-                error={!!error.packaging}
-              >
-                <MenuItem value='Single'>Single</MenuItem>
-                <MenuItem value='Strip'>Strip</MenuItem>
-                <MenuItem value='Bottles'>Bottles</MenuItem>
-                <MenuItem value='Box'>Box</MenuItem>
-              </Select>
-              {error.packaging ? (
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontFamily: 'kanit',
-                    margin: '2%',
-                    color: '#d32f2f',
-                  }}
-                >
-                  {' '}
-                  {error.packaging}
-                </span>
-              ) : (
-                <></>
-              )}
-            </FormControl>
-          </Grid>
-
-          <Grid item xs={3}>
-            <TextField
-              value={quantity}
-              onFocus={() => handleError('quantity', null)}
-              error={!!error.quantity}
-              helperText={
-                <span
-                  style={{
-                    color: '#d32f2f',
-                    fontSize: 12,
-                    fontFamily: 'Kanit',
-                  }}
-                >
-                  {error.quantity}
-                </span>
-              }
-              onChange={(event) => setQuantity(event.target.value)}
-              label='Quantity'
-              fullWidth
+          {/* Rich description */}
+          <div className="space-y-1.5 med-quill">
+            <Label>Product Description *</Label>
+            <ReactQuill
+              theme="snow"
+              modules={quillModules}
+              value={description}
+              onChange={setDescription}
+              placeholder="Write dosage, benefits, ingredients, and precautions..."
             />
-          </Grid>
+            {errors.description && <p className="text-xs text-destructive">{errors.description}</p>}
+          </div>
 
-          <Grid item xs={3}>
-            <TextField
-              value={price}
-              onFocus={() => handleError('price', null)}
-              error={!!error.price}
-              helperText={
-                <span
-                  style={{
-                    color: '#d32f2f',
-                    fontSize: 12,
-                    fontFamily: 'Kanit',
-                  }}
-                >
-                  {error.price}
-                </span>
-              }
-              onChange={(event) => setPrice(event.target.value)}
-              label='Price'
-              fullWidth
-            />
-          </Grid>
-
-          <Grid item xs={3}>
-            <TextField
-              value={offerPrice}
-              onFocus={() => handleError('offerPrice', null)}
-              error={!!error.offerPrice}
-              helperText={
-                <span
-                  style={{
-                    color: '#d32f2f',
-                    fontSize: 12,
-                    fontFamily: 'Kanit',
-                  }}
-                >
-                  {error.offerPrice}
-                </span>
-              }
-              onChange={(event) => setOfferPrice(event.target.value)}
-              label='Offer Price'
-              fullWidth
-            />
-          </Grid>
-
-          <Grid item xs={3}>
-            <FormControl fullWidth>
-              <InputLabel>Offer Type</InputLabel>
-              <Select
-                label='Offer Type'
-                value={offerType}
-                onChange={(event) => setOfferType(event.target.value)}
-                onFocus={(event) => handleError('offerType', null)}
-                error={!!error.offerType}
-              >
-                <MenuItem value='Deal of the day!'>Deal of the day!</MenuItem>
-                <MenuItem value='Flat 50!'>Flat 50!</MenuItem>
-                <MenuItem value='DEAL60!'>DEAL60!</MenuItem>
-              </Select>
-              {error.offerType ? (
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontFamily: 'kanit',
-                    margin: '2%',
-                    color: '#d32f2f',
-                  }}
-                >
-                  {' '}
-                  {error.offerType}
-                </span>
-              ) : (
-                <></>
-              )}
-            </FormControl>
-          </Grid>
-
-          <Grid item xs={6}>
-            <Button variant='contained' component='label' fullWidth>
-              Upload
-              <input
-                onClick={() => handleError('picture', null)}
-                onChange={handlePicture}
-                type='file'
-                hidden
-                accept='images/*'
-                multiple
+          {/* Weight & Packaging */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="pd-weight">Weight *</Label>
+              <Input
+                id="pd-weight"
+                type="number"
+                min={0}
+                step="any"
+                placeholder="e.g. 100"
+                value={weight}
+                error={Boolean(errors.weight)}
+                onChange={(e) => setWeight(e.target.value)}
               />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Unit *</Label>
+              <Select value={weightType} onValueChange={setWeightType}>
+                <SelectTrigger error={Boolean(errors.weightType)}>
+                  <SelectValue placeholder="Unit" />
+                </SelectTrigger>
+                <SelectContent>
+                  {WEIGHT_TYPES.map((w) => (
+                    <SelectItem key={w} value={w}>
+                      {w}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Form / Type *</Label>
+              <Select value={type} onValueChange={setType}>
+                <SelectTrigger error={Boolean(errors.type)}>
+                  <SelectValue placeholder="Type" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRODUCT_TYPES.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {t}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Packaging *</Label>
+              <Select value={packaging} onValueChange={setPackaging}>
+                <SelectTrigger error={Boolean(errors.packaging)}>
+                  <SelectValue placeholder="Packaging" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PACKAGING_TYPES.map((p) => (
+                    <SelectItem key={p} value={p}>
+                      {p}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Pricing & Stock */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="pd-qty">Stock Qty *</Label>
+              <Input
+                id="pd-qty"
+                type="number"
+                min={0}
+                placeholder="e.g. 50"
+                value={quantity}
+                error={Boolean(errors.quantity)}
+                onChange={(e) => setQuantity(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="pd-price">MRP (₹) *</Label>
+              <Input
+                id="pd-price"
+                type="number"
+                min={0}
+                step="0.01"
+                placeholder="e.g. 299"
+                value={price}
+                error={Boolean(errors.price)}
+                onChange={(e) => setPrice(e.target.value)}
+              />
+              {errors.price && <p className="text-xs text-destructive">{errors.price}</p>}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="pd-offer">Offer Price (₹)</Label>
+              <Input
+                id="pd-offer"
+                type="number"
+                min={0}
+                step="0.01"
+                placeholder="0 for no offer"
+                value={offerPrice}
+                error={Boolean(errors.offerPrice)}
+                onChange={(e) => setOfferPrice(e.target.value)}
+              />
+              {errors.offerPrice && <p className="text-xs text-destructive">{errors.offerPrice}</p>}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Offer Type *</Label>
+              <Select value={offerType} onValueChange={setOfferType}>
+                <SelectTrigger error={Boolean(errors.offerType)}>
+                  <SelectValue placeholder="Offer" />
+                </SelectTrigger>
+                <SelectContent>
+                  {OFFER_TYPES.map((o) => (
+                    <SelectItem key={o} value={o}>
+                      {o}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Multi-image upload */}
+          <div className="space-y-1.5">
+            <Label>Product Gallery * (minimum 3 images)</Label>
+            <MultiImageUpload
+              files={files}
+              minCount={3}
+              error={errors.picture}
+              label="Select Product Images"
+              onChange={(next) => {
+                setFiles(next);
+                setErrors((p) => ({ ...p, picture: '' }));
+              }}
+            />
+          </div>
+
+          <div className="flex items-center gap-3 pt-2">
+            <Button type="submit" disabled={submitting}>
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              Save Product Details
             </Button>
-            {error.picture ? (
-              <span
-                style={{ color: '#d32f2f', fontSize: 12, marginLeft: 12.5 }}
-              >
-                {error.picture}
-              </span>
-            ) : (
-              <></>
-            )}
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            style={{ display: 'flex', justifyContent: 'center' }}
-          >
-            {showImages()}
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            style={{ display: 'flex', justifyContent: 'center' }}
-          >
-            <Button onClick={handleSubmit} variant='contained' fullWidth>
-              Submit
-            </Button>
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            style={{ display: 'flex', justifyContent: 'center' }}
-          >
-            <Button onClick={handleReset} variant='contained' fullWidth>
+            <Button type="button" variant="outline" onClick={handleReset} disabled={submitting}>
+              <RotateCcw className="h-4 w-4" />
               Reset
             </Button>
-          </Grid>
-        </Grid>
-      </div>
+          </div>
+        </form>
+      </Card>
     </div>
   );
 }

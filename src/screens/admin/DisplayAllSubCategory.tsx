@@ -1,326 +1,237 @@
-import { useState, useEffect } from 'react';
-import { subcategoryStyle } from './SubcategoryCss';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import MaterialTable from '@material-table/core';
-import { getData, postData, serverURL } from '../../services/FetchNodeServices';
-import { FormControl, Select, MenuItem, InputLabel } from '@mui/material';
-import { Button, Grid, TextField, Avatar } from '@mui/material';
-import TitleComponent from '../../components/admin/TitleComponent';
-import Swal from 'sweetalert2';
-import { useNavigate } from 'react-router-dom';
-import mainLogo from '../../../src/assets/logo2.png';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pencil, Trash2, Plus, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { getData, postData } from '@/services/api';
+import { getImageUrl } from '@/lib/utils';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import type { Category, SubCategory } from '@/types';
+import { AdminActionButton, AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { SingleImageUpload } from '@/components/admin/ImageUpload';
+import { ConfirmDeleteDialog } from '@/components/admin/ConfirmDeleteDialog';
+import { DataTable, type ColumnDef } from '@/components/ui/data-table';
+import { SafeImage } from '@/components/common/SafeImage';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export default function DisplayAllSubCategory() {
-  var navigate = useNavigate();
-  const [subCategoryData, setSubCategoryData] = useState([]);
-  const [open, setOpen] = useState(false);
-  const [subCategoryId, setSubCategoryId] = useState('');
-  const [error, setError] = useState<{ subCategory?: string; picture?: string }>({});
+  useDocumentTitle('Sub-categories');
+  const [rows, setRows] = useState<SubCategory[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [editing, setEditing] = useState<SubCategory | null>(null);
   const [categoryId, setCategoryId] = useState('');
-  const [subCategory, setSubCategory] = useState('');
-  const [picture, setPicture] = useState({
-    file: 'subcategory.png',
-    bytes: '',
-  });
-  const [showBtn, setShowBtn] = useState(false);
-  const [tempPicture, setTempPicture] = useState('');
-  const [categoryList, setCategoryList] = useState([]);
-  const fetchAllCategory = async () => {
-    var result = await getData('category/display_all_category');
+  const [name, setName] = useState('');
+  const [newFile, setNewFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [saving, setSaving] = useState(false);
 
-    if (result.status) {
-      setCategoryList(result.data);
-    }
-  };
+  const [deleteTarget, setDeleteTarget] = useState<SubCategory | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  useEffect(function () {
-    fetchAllCategory();
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    const [subRes, catRes] = await Promise.all([
+      getData<SubCategory[]>('subcategory/display_all_subcategory'),
+      getData<Category[]>('category/display_all_category'),
+    ]);
+    setLoading(false);
+    if (subRes.ok && subRes.status && Array.isArray(subRes.data)) setRows(subRes.data);
+    else if (!subRes.ok) toast.error(subRes.error || 'Failed to load sub-categories.');
+    if (catRes.ok && catRes.status && Array.isArray(catRes.data)) setCategories(catRes.data);
   }, []);
-  const fillAllCategory = () => {
-    return categoryList.map((item) => {
-      return <MenuItem value={item.categoryid}>{item.categoryname}</MenuItem>;
-    });
-  };
 
-  const handleError = (label: any, msg: any) => {
-    setError((prev) => ({ ...prev, [label]: msg }));
-  };
-  const handlePicture = (event) => {
-    setPicture({
-      file: URL.createObjectURL(event.target.files[0]),
-      bytes: event.target.files[0],
-    });
-    setShowBtn(true);
-  };
-
-  const fetchAllSubCategory = async () => {
-    var result = await getData('subcategory/display_all_subcategory');
-
-    if (result.status) {
-      setSubCategoryData(result.data);
-    }
-  };
   useEffect(() => {
-    fetchAllSubCategory();
-  }, []);
+    fetchAll();
+  }, [fetchAll]);
 
-  const handleEditData = async () => {
-    var body = {
-      subcategoryid: subCategoryId,
+  const openEdit = (row: SubCategory) => {
+    setEditing(row);
+    setCategoryId(String(row.categoryid));
+    setName(row.subcategoryname);
+    setNewFile(null);
+    setPreviewUrl(getImageUrl(row.picture));
+  };
+
+  const handleSave = async () => {
+    if (!editing) return;
+    if (!categoryId || !name.trim()) {
+      toast.error('Category and sub-category name are required.');
+      return;
+    }
+    setSaving(true);
+    const res = await postData('subcategory/edit_subcategory_data', {
+      subcategoryid: editing.subcategoryid,
       categoryid: categoryId,
-      subcategoryname: subCategory,
-    };
-    var result = await postData('subcategory/edit_subcategory_data', body);
-    if (result.status) {
-      toast.success(result.message);
-    } else {
-      toast.error(result.message);
-    }
-    fetchAllSubCategory();
-  };
-
-  const handleEditPicture = async () => {
-    var formData = new FormData();
-    formData.append('subcategoryid', subCategoryId);
-    formData.append('picture', picture.bytes);
-    var result = await postData(
-      'subcategory/edit_subcategory_picture',
-      formData,
-    );
-    if (result.status) {
-      toast.success(result.message);
-      setShowBtn(false);
-    } else {
-      toast.error(result.message);
-    }
-    fetchAllSubCategory();
-  };
-
-  const handleDelete = async (rowData) => {
-    Swal.fire({
-      title: 'Do you want to delete Subcategory?',
-      toast: true,
-      showDenyButton: true,
-      showCancelButton: true,
-      confirmButtonText: 'Delete',
-      denyButtonText: `Don't Delete`,
-    }).then(async (swalResult) => {
-      /* Read more about isConfirmed, isDenied below */
-      if (swalResult.isConfirmed) {
-        var body = { subcategoryid: rowData.subcategoryid };
-        var deleteResult = await postData(
-          'subcategory/delete_subcategory_data',
-          body,
-        );
-        if (deleteResult.status) {
-          Swal.fire({ toast: true, title: 'Deleted', icon: 'success' });
-          fetchAllSubCategory();
-        } else {
-          Swal.fire({
-            toast: true,
-            title: ' Fail to Delete Record',
-            icon: 'error',
-          });
-        }
-      } else if (swalResult.isDenied) {
-        Swal.fire({ toast: true, title: 'Your Record is safe', icon: 'info' });
-      }
+      subcategoryname: name.trim(),
     });
+    let picOk = true;
+    if (newFile) {
+      const fd = new FormData();
+      fd.append('subcategoryid', String(editing.subcategoryid));
+      fd.append('picture', newFile);
+      const picRes = await postData('subcategory/edit_subcategory_picture', fd);
+      picOk = picRes.ok && picRes.status;
+      if (!picOk) toast.error(picRes.message || 'Failed to update icon.');
+    }
+    setSaving(false);
+
+    if (res.ok && res.status) {
+      if (picOk) toast.success(res.message || 'Sub-category updated!');
+      setEditing(null);
+      fetchAll();
+    } else {
+      toast.error(res.message || 'Failed to update sub-category.');
+    }
   };
 
-  const handleCancel = () => {
-    setPicture({ file: tempPicture, bytes: '' });
-    setShowBtn(false);
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const res = await postData('subcategory/delete_subcategory_data', {
+      subcategoryid: deleteTarget.subcategoryid,
+    });
+    setDeleting(false);
+    if (res.ok && res.status) {
+      toast.success('Sub-category deleted');
+      setDeleteTarget(null);
+      fetchAll();
+    } else {
+      toast.error(res.message || 'Failed to delete sub-category.');
+    }
   };
 
-  const handleClose = () => {
-    setOpen(false);
-    setShowBtn(false);
-  };
-  const handleOpen = (rowData) => {
-    setOpen(true);
-    setSubCategoryId(rowData.subcategoryid);
-    setCategoryId(rowData.categoryid);
-    setSubCategory(rowData.subcategoryname);
-    setPicture({ file: `${serverURL}/images/${rowData.picture}`, bytes: '' });
-    setTempPicture(`${serverURL}/images/${rowData.picture}`);
-  };
-
-  const showSubcategoryForm = () => {
-    return (
-      <Dialog open={open} onClose={handleClose} maxWidth={'md'}>
-        <DialogContent>
-          <div style={subcategoryStyle.box}>
-            <Grid container spacing={3}>
-              <Grid item xs={12}>
-                <TitleComponent
-                  title=' Edit Sub Category'
-                  logo={mainLogo}
-                  listicon='list.png'
-                  page='Edit Sub Category'
-                />
-              </Grid>
-
-              <Grid item xs={12}>
-                <FormControl fullWidth>
-                  <InputLabel>Category</InputLabel>
-                  <Select
-                    label='Category'
-                    value={categoryId}
-                    onChange={(event) => setCategoryId(event.target.value)}
-                  >
-                    {fillAllCategory()}
-                  </Select>
-                </FormControl>
-              </Grid>
-
-              <Grid item xs={12}>
-                <TextField
-                  value={subCategory}
-                  onFocus={() => handleError('subCategory', null)}
-                  error={!!error.subCategory}
-                  helperText={
-                    <span style={{ fontSize: 13, fontFamily: 'kanit' }}>
-                      {error.subCategory}
-                    </span>
-                  }
-                  onChange={(event) => setSubCategory(event.target.value)}
-                  label='Subcategory Name'
-                  fullWidth
-                />
-              </Grid>
-
-              <Grid item xs={6}>
-                {showBtn ? (
-                  <div
-                    style={{
-                      width: '100%',
-                      height: 100,
-                      justifyContent: 'space-evenly',
-                      display: 'flex',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Button variant='contained' onClick={handleEditPicture}>
-                      Save
-                    </Button>
-                    <Button variant='contained' onClick={handleCancel}>
-                      Cancel
-                    </Button>
-                  </div>
-                ) : (
-                  <div
-                    style={{
-                      width: '100%',
-                      height: 100,
-                      display: 'flex',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Button variant='contained' component='label' fullWidth>
-                      Set New Icon
-                      <input
-                        onClick={() => handleError('picture', null)}
-                        onChange={handlePicture}
-                        type='file'
-                        hidden
-                        accept='images/*'
-                        multiple
-                      />
-                    </Button>
-                  </div>
-                )}
-              </Grid>
-
-              <Grid
-                item
-                xs={6}
-                style={{ display: 'flex', justifyContent: 'center' }}
-              >
-                <Avatar
-                  alt='Remy Sharp'
-                  src={picture.file}
-                  variant='rounded'
-                  style={{ width: 100, height: 100 }}
-                />
-              </Grid>
-            </Grid>
+  const columns = useMemo<ColumnDef<SubCategory>[]>(
+    () => [
+      { key: 'subcategoryid', header: 'ID', sortable: true, className: 'w-20 font-medium text-muted-foreground' },
+      {
+        key: 'picture',
+        header: 'Icon',
+        className: 'w-20',
+        render: (row) => (
+          <div className="h-11 w-11 rounded-xl border border-border bg-slate-50 p-1 overflow-hidden">
+            <SafeImage src={getImageUrl(row.picture)} alt={row.subcategoryname} className="object-contain" />
           </div>
-        </DialogContent>
-
-        <DialogActions>
-          <Button onClick={handleEditData}>Edit Data</Button>
-          <Button onClick={handleClose}>Close</Button>
-        </DialogActions>
-      </Dialog>
-    );
-  };
-
-  function showSubcategoryTable() {
-    return (
-      <MaterialTable
-        title={<img src={mainLogo} alt='Logo' width={150} />}
-        columns={[
-          { title: 'SubCategory ID', field: 'subcategoryid' },
-          { title: 'Category', field: 'categoryname' },
-          { title: 'Subcategory Name', field: 'subcategoryname' },
-          {
-            title: 'Icon',
-            field: 'picture',
-            render: (rowData) => (
-              <>
-                <img
-                  src={`${serverURL}/images/${rowData.picture}`}
-                  alt={rowData.subcategoryname}
-                  style={{ width: 60, height: 60, borderRadius: 30 }}
-                />{' '}
-              </>
-            ),
-          },
-        ]}
-        data={subCategoryData}
-        options={{
-          headerStyle: {
-            position: 'sticky',
-            top: 0,
-            background: '	#D0D0D0',
-            zIndex: 100,
-          },
-          maxBodyHeight: '340px',
-          paging: true,
-          pageSize: 3,
-          emptyRowsWhenPaging: false,
-          pageSizeOptions: [3, 5, 7, 10],
-        }}
-        actions={[
-          {
-            icon: 'edit',
-            tooltip: 'Edit Subcategory',
-            onClick: (event, rowData) => handleOpen(rowData),
-          },
-          {
-            icon: 'delete',
-            tooltip: 'Delete Subcategory',
-            onClick: (event, rowData) => handleDelete(rowData),
-          },
-          {
-            icon: 'add',
-            tooltip: 'Add New Subcategory',
-            isFreeAction: true,
-            onClick: (event) => navigate('/admindashboard/subcategory'),
-          },
-        ]}
-      />
-    );
-  }
+        ),
+      },
+      { key: 'subcategoryname', header: 'Sub-category', sortable: true, className: 'font-semibold text-foreground' },
+      { key: 'categoryname', header: 'Category', sortable: true, className: 'text-muted-foreground' },
+      {
+        key: 'actions',
+        header: 'Actions',
+        className: 'w-28 text-right',
+        render: (row) => (
+          <div className="inline-flex items-center gap-1">
+            <Button variant="ghost" size="icon-sm" onClick={() => openEdit(row)} aria-label="Edit sub-category">
+              <Pencil className="h-4 w-4 text-primary" />
+            </Button>
+            <Button variant="ghost" size="icon-sm" onClick={() => setDeleteTarget(row)} aria-label="Delete sub-category">
+              <Trash2 className="h-4 w-4 text-destructive" />
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    [],
+  );
 
   return (
-    <div style={subcategoryStyle.mainBox}>
-      <div style={subcategoryStyle.boxDisplay}>{showSubcategoryTable()}</div>
-      {showSubcategoryForm()}
+    <div>
+      <AdminPageHeader
+        title="Sub-categories"
+        subtitle="Manage sub-categories linked to parent categories."
+        action={
+          <AdminActionButton
+            to="/admindashboard/subcategory"
+            label="Add Sub-category"
+            icon={<Plus className="h-4 w-4" />}
+          />
+        }
+      />
+
+      <DataTable
+        data={rows}
+        columns={columns}
+        rowKey={(r) => r.subcategoryid}
+        loading={loading}
+        searchPlaceholder="Search sub-categories..."
+        emptyTitle="No sub-categories found"
+      />
+
+      <Dialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Sub-category</DialogTitle>
+            <DialogDescription>Update category assignment, name, or icon.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>Parent Category</Label>
+              <Select value={categoryId} onValueChange={setCategoryId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map((c) => (
+                    <SelectItem key={c.categoryid} value={String(c.categoryid)}>
+                      {c.categoryname}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-sub-name">Sub-category Name</Label>
+              <Input id="edit-sub-name" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Icon</Label>
+              <SingleImageUpload
+                label="Replace Icon"
+                previewUrl={previewUrl}
+                onSelect={(f, url) => {
+                  setNewFile(f);
+                  setPreviewUrl(url);
+                }}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditing(null)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button onClick={handleSave} disabled={saving}>
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+              Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title={`Delete "${deleteTarget?.subcategoryname}"?`}
+        description="This action cannot be undone."
+        onConfirm={handleDelete}
+        loading={deleting}
+      />
     </div>
   );
 }

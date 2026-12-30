@@ -1,148 +1,104 @@
-import { useState } from 'react';
-import { Button, Grid, TextField, Avatar } from '@mui/material';
-import { useStyles } from './CategoriesCss';
-import TitleComponent from '../../components/admin/TitleComponent';
-import { postData } from '../../services/FetchNodeServices';
-import Swal from 'sweetalert2';
+import { useState, type FormEvent } from 'react';
+import { Loader2, RotateCcw } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { postData } from '@/services/api';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { SingleImageUpload } from '@/components/admin/ImageUpload';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
 
 export default function Categories() {
+  useDocumentTitle('Add Category');
   const [category, setCategory] = useState('');
-  const [picture, setPicture] = useState({ file: 'medicon.png', bytes: '' });
-  const [error, setError] = useState<{
-    category?: string | null;
-    picture?: string | null;
-  }>({});
-  const handlePicture = (event: any) => {
-    try {
-      setPicture({
-        file: URL.createObjectURL(event.target?.files[0]),
-        bytes: event.target.files[0],
-      });
-    } catch (e) {}
-  };
-  const handleError = (label, msg) => {
-    setError((prev) => ({ ...prev, [label]: msg }));
-  };
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [errors, setErrors] = useState<{ category?: string; picture?: string }>({});
+  const [submitting, setSubmitting] = useState(false);
+
   const handleReset = () => {
     setCategory('');
-    setPicture({ file: 'icon.png', bytes: '' });
+    setFile(null);
+    setPreviewUrl('');
+    setErrors({});
   };
-  const handleSubmit = async () => {
-    // alert(category.length)
-    var submit = true;
-    if (category.length === 0) {
-      handleError('category', 'Please input category name!');
-      submit = false;
-      console.log(error);
-    }
-    if (picture.bytes.length === 0) {
-      handleError('picture', 'Please choose icon!');
-      submit = false;
-    }
-    if (submit) {
-      var formData = new FormData();
-      formData.append('categoryname', category);
-      formData.append('picture', picture.bytes);
-      var result = await postData('category/submit_category', formData);
-    }
-    if (result.status) {
-      toast.success(result.message);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const nextErrors: { category?: string; picture?: string } = {};
+    if (!category.trim()) nextErrors.category = 'Category name is required.';
+    if (!file) nextErrors.picture = 'Please upload a category icon.';
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    const formData = new FormData();
+    formData.append('categoryname', category.trim());
+    formData.append('picture', file!);
+
+    setSubmitting(true);
+    const res = await postData('category/submit_category', formData);
+    setSubmitting(false);
+
+    if (res.ok && res.status) {
+      toast.success(res.message || 'Category created successfully!');
+      handleReset();
     } else {
-      toast.error(result.message);
+      toast.error(res.message || 'Failed to create category.');
     }
   };
+
   return (
-    <div style={useStyles.root}>
-      <div style={useStyles.box}>
-        <Grid container spacing={3}>
-          <Grid item xs={12}>
-            <TitleComponent
-              title='Add New Category'
-              logo='logo2.png'
-              listicon='list.png'
-              page='/admindashboard/displayallcategory'
-            />
-          </Grid>
+    <div className="max-w-2xl">
+      <AdminPageHeader
+        title="Add New Category"
+        subtitle="Create a top-level category for organizing products."
+        backTo="/admindashboard/displayallcategory"
+      />
 
-          <Grid item xs={12}>
-            <TextField
+      <Card className="p-6">
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="space-y-1.5">
+            <Label htmlFor="cat-name">Category Name *</Label>
+            <Input
+              id="cat-name"
+              placeholder="e.g. Personal Care"
               value={category}
-              onFocus={() => handleError('category', null)}
-              error={!!error.category}
-              helperText={
-                <span
-                  style={{
-                    color: '#d32f2f',
-                    fontSize: 12,
-                    fontFamily: 'Poppins',
-                  }}
-                >
-                  {error.category}
-                </span>
-              }
-              onChange={(event) => setCategory(event.target.value)}
-              label='Category Name'
-              fullWidth
+              error={Boolean(errors.category)}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                setErrors((p) => ({ ...p, category: undefined }));
+              }}
             />
-          </Grid>
+            {errors.category && <p className="text-xs text-destructive">{errors.category}</p>}
+          </div>
 
-          <Grid item xs={6}>
-            <Button variant='contained' component='label' fullWidth>
-              Upload
-              <input
-                onClick={() => handleError('picture', null)}
-                onChange={handlePicture}
-                type='file'
-                hidden
-                accept='images/*'
-              />
-            </Button>
-            {error.picture ? (
-              <span
-                style={{ color: '#d32f2f', fontSize: 12, marginLeft: 12.5 }}
-              >
-                {error.picture}
-              </span>
-            ) : (
-              <></>
-            )}
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            style={{ display: 'flex', justifyContent: 'center' }}
-          >
-            <Avatar
-              alt=''
-              src={picture.file}
-              variant='rounded'
-              style={{ width: 50 }}
+          <div className="space-y-1.5">
+            <Label>Category Icon *</Label>
+            <SingleImageUpload
+              previewUrl={previewUrl}
+              error={errors.picture}
+              onSelect={(f, url) => {
+                setFile(f);
+                setPreviewUrl(url);
+                setErrors((p) => ({ ...p, picture: undefined }));
+              }}
             />
-          </Grid>
+          </div>
 
-          <Grid
-            item
-            xs={6}
-            style={{ display: 'flex', justifyContent: 'center' }}
-          >
-            <Button onClick={handleSubmit} variant='contained' fullWidth>
-              Submit
+          <div className="flex items-center gap-3 pt-2">
+            <Button type="submit" disabled={submitting}>
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              Submit Category
             </Button>
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            style={{ display: 'flex', justifyContent: 'center' }}
-          >
-            <Button onClick={handleReset} variant='contained' fullWidth>
+            <Button type="button" variant="outline" onClick={handleReset} disabled={submitting}>
+              <RotateCcw className="h-4 w-4" />
               Reset
             </Button>
-          </Grid>
-        </Grid>
-      </div>
+          </div>
+        </form>
+      </Card>
     </div>
   );
 }
