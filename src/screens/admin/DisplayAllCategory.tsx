@@ -1,311 +1,206 @@
-import MaterialTable from '@material-table/core';
-import { useStyles } from './CategoriesCss';
-import { useState, useEffect } from 'react';
-import { getData, postData, serverURL } from '../../services/FetchNodeServices';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import TitleComponent from '../../components/admin/TitleComponent';
-import Swal from 'sweetalert2';
-import { useNavigate } from 'react-router-dom';
-import { Button, Grid, TextField, Avatar } from '@mui/material';
-import mainLogo from '../../../src/assets/logo2.png';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pencil, Trash2, Plus, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { getData, postData } from '@/services/api';
+import { getImageUrl } from '@/lib/utils';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import type { Category } from '@/types';
+import { AdminActionButton, AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { SingleImageUpload } from '@/components/admin/ImageUpload';
+import { ConfirmDeleteDialog } from '@/components/admin/ConfirmDeleteDialog';
+import { DataTable, type ColumnDef } from '@/components/ui/data-table';
+import { SafeImage } from '@/components/common/SafeImage';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export default function DisplayAllCategory() {
-  var navigate = useNavigate();
-  const [categoryData, setCategoryData] = useState([]);
+  useDocumentTitle('Categories');
+  const [rows, setRows] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const [open, setOpen] = useState(false);
-  const [categoryId, setCategoryId] = useState('');
-  const [category, setCategory] = useState('');
-  const [picture, setPicture] = useState({ file: 'icon.jpg', bytes: '' });
-  const [tempPicture, setTempPicture] = useState('');
-  const [error, setError] = useState<Record<string, string | null>>({});
-  const [showBtn, setShowBtn] = useState(false);
-  const handlePicture = (event: any) => {
-    setPicture({
-      file: URL.createObjectURL(event.target.files[0]),
-      bytes: event.target.files[0],
-    });
-    setShowBtn(true);
-  };
-  const handleCancel = () => {
-    setPicture({ file: tempPicture, bytes: '' });
-    setShowBtn(false);
-  };
+  const [editing, setEditing] = useState<Category | null>(null);
+  const [name, setName] = useState('');
+  const [newFile, setNewFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const handleError = (label, msg) => {
-    setError((prev) => ({ ...prev, [label]: msg }));
-  };
+  const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const handleEditData = async () => {
-    var submit = true;
-    if (category.length === 0) {
-      handleError('category', 'Pls input category name...');
-      submit = false;
-    }
-
-    if (submit) {
-      var body = { categoryid: categoryId, categoryname: category };
-      var result = await postData('category/edit_category_data', body);
-
-      if (result.status) {
-        toast.success(result.message);
-      } else {
-        toast.error(result.message);
-      }
-      fetchAllCategory();
-    }
-  };
-
-  const handleEditPicture = async () => {
-    var formData = new FormData();
-    formData.append('categoryid', categoryId);
-    formData.append('picture', picture.bytes);
-    var result = await postData('category/edit_category_picture', formData);
-    if (result.status) {
-      toast.success(result.message);
-      setShowBtn(false);
-    } else {
-      toast.error(result.message);
-    }
-
-    fetchAllCategory();
-  };
-
-  const handleDelete = async (rowData) => {
-    Swal.fire({
-      title: 'Do you want to delete category?',
-      toast: true,
-      showDenyButton: true,
-      showCancelButton: true,
-      confirmButtonText: 'Delete',
-      denyButtonText: `Don't Delete`,
-    }).then(async (swalResult) => {
-      /* Read more about isConfirmed, isDenied below */
-      if (swalResult.isConfirmed) {
-        var body = { categoryid: rowData.categoryid };
-        var deleteResult = await postData(
-          'category/delete_category_data',
-          body,
-        );
-        if (deleteResult.status) {
-          Swal.fire({ toast: true, title: 'Deleted!', icon: 'success' });
-          fetchAllCategory();
-        } else
-          Swal.fire({
-            toast: true,
-            title: 'Fail to Delete Record!',
-            icon: 'error',
-          });
-      } else if (swalResult.isDenied) {
-        Swal.fire({ toast: true, title: 'Your Record is safe', icon: 'info' });
-      }
-    });
-  };
-
-  const fetchAllCategory = async () => {
-    var result = await getData('category/display_all_category');
-    // console.log('DAAATTAAA',result.data)
-    if (result.status) {
-      setCategoryData(result.data);
-    }
-  };
-  useEffect(function () {
-    fetchAllCategory();
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    const res = await getData<Category[]>('category/display_all_category');
+    setLoading(false);
+    if (res.ok && res.status && Array.isArray(res.data)) setRows(res.data);
+    else if (!res.ok) toast.error(res.error || 'Failed to load categories.');
   }, []);
 
-  const handleClose = () => {
-    setOpen(false);
-    setShowBtn(false);
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
+
+  const openEdit = (row: Category) => {
+    setEditing(row);
+    setName(row.categoryname);
+    setNewFile(null);
+    setPreviewUrl(getImageUrl(row.picture));
   };
 
-  const handleOpen = (rowData) => {
-    setOpen(true);
-    setCategoryId(rowData.categoryid);
-    setCategory(rowData.categoryname);
-    setPicture({ file: `${serverURL}/images/${rowData.picture}`, bytes: '' });
-    setTempPicture(`${serverURL}/images/${rowData.picture}`);
+  const handleSave = async () => {
+    if (!editing) return;
+    if (!name.trim()) {
+      toast.error('Category name is required.');
+      return;
+    }
+    setSaving(true);
+    const res = await postData('category/edit_category_data', {
+      categoryid: editing.categoryid,
+      categoryname: name.trim(),
+    });
+    let picOk = true;
+    if (newFile) {
+      const fd = new FormData();
+      fd.append('categoryid', String(editing.categoryid));
+      fd.append('picture', newFile);
+      const picRes = await postData('category/edit_category_picture', fd);
+      picOk = picRes.ok && picRes.status;
+      if (!picOk) toast.error(picRes.message || 'Failed to update icon.');
+    }
+    setSaving(false);
+
+    if (res.ok && res.status) {
+      if (picOk) toast.success(res.message || 'Category updated!');
+      setEditing(null);
+      fetchAll();
+    } else {
+      toast.error(res.message || 'Failed to update category.');
+    }
   };
 
-  const showCategoryForm = () => {
-    return (
-      <Dialog open={open} onClose={handleClose} maxWidth={'md'}>
-        <DialogContent>
-          <div style={useStyles.box}>
-            <Grid container spacing={3}>
-              <Grid item xs={12}>
-                <TitleComponent
-                  title='Edit Category Data'
-                  logo='logo.png'
-                  listicon='list.png'
-                  page='category'
-                />
-              </Grid>
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const res = await postData('category/delete_category_data', {
+      categoryid: deleteTarget.categoryid,
+    });
+    setDeleting(false);
+    if (res.ok && res.status) {
+      toast.success('Category deleted');
+      setDeleteTarget(null);
+      fetchAll();
+    } else {
+      toast.error(res.message || 'Failed to delete category.');
+    }
+  };
 
-              <Grid item xs={12}>
-                <TextField
-                  value={category}
-                  onFocus={() => handleError('category', null)}
-                  error={!!error.category}
-                  helperText={
-                    <span
-                      style={{
-                        fontFamily: 'Kanit',
-                        color: '#d32f2f',
-                        fontSize: 13,
-                      }}
-                    >
-                      {error.category}
-                    </span>
-                  }
-                  onChange={(event) => setCategory(event.target.value)}
-                  label='Category Name'
-                  fullWidth
-                />
-              </Grid>
-
-              <Grid item xs={6}>
-                {showBtn ? (
-                  <div
-                    style={{
-                      width: '100%',
-                      display: 'flex',
-                      height: 100,
-                      justifyContent: 'space-evenly',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Button variant='contained' onClick={handleEditPicture}>
-                      Save
-                    </Button>
-                    <Button variant='contained' onClick={handleCancel}>
-                      Cancel
-                    </Button>
-                  </div>
-                ) : (
-                  <div
-                    style={{
-                      width: '100%',
-                      display: 'flex',
-                      height: 100,
-                      justifyContent: 'space-evenly',
-                      alignItems: 'center',
-                      flexDirection: 'column',
-                    }}
-                  >
-                    <Button variant='contained' component='label' fullWidth>
-                      Set New Picture
-                      <input
-                        onClick={() => handleError('picture', null)}
-                        onChange={handlePicture}
-                        type='file'
-                        hidden
-                        accept='images/*'
-                        multiple
-                      />
-                    </Button>
-                    {error.picture ? (
-                      <span
-                        style={{
-                          marginLeft: '4%',
-                          color: '#d32f2f',
-                          fontSize: 13,
-                        }}
-                      >
-                        {error.picture}
-                      </span>
-                    ) : (
-                      <></>
-                    )}
-                  </div>
-                )}
-              </Grid>
-              <Grid
-                item
-                xs={6}
-                style={{ display: 'flex', justifyContent: 'center' }}
-              >
-                <Avatar
-                  alt='Remy Sharp'
-                  src={picture.file}
-                  variant='rounded'
-                  style={{ width: 100, height: 100 }}
-                />
-              </Grid>
-            </Grid>
+  const columns = useMemo<ColumnDef<Category>[]>(
+    () => [
+      { key: 'categoryid', header: 'ID', sortable: true, className: 'w-20 font-medium text-muted-foreground' },
+      {
+        key: 'picture',
+        header: 'Icon',
+        className: 'w-20',
+        render: (row) => (
+          <div className="h-11 w-11 rounded-xl border border-border bg-slate-50 p-1 overflow-hidden">
+            <SafeImage src={getImageUrl(row.picture)} alt={row.categoryname} className="object-contain" />
           </div>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleEditData}>Edit Data</Button>
-          <Button onClick={handleClose}>Close</Button>
-        </DialogActions>
-      </Dialog>
-    );
-  };
-
-  function showCategory() {
-    return (
-      <MaterialTable
-        title={<img src={mainLogo} alt='Logo' width={150} />}
-        columns={[
-          { title: 'Category Id', field: 'categoryid' },
-          { title: 'Category Type', field: 'categoryname' },
-          {
-            title: 'Icon',
-            field: 'picture',
-            render: (rowData) => (
-              <>
-                <img
-                  src={`${serverURL}/images/${rowData.picture}`}
-                  alt={rowData.categoryname}
-                  style={{ width: 60, height: 60, borderRadius: 30 }}
-                />
-              </>
-            ),
-          },
-        ]}
-        data={categoryData}
-        options={{
-          headerStyle: {
-            position: 'sticky',
-            top: 0,
-            background: '	#D0D0D0',
-            zIndex: 100,
-          },
-          maxBodyHeight: '340px',
-          paging: true,
-          pageSize: 3,
-          emptyRowsWhenPaging: false,
-          pageSizeOptions: [3, 5, 7, 10],
-        }}
-        actions={[
-          {
-            icon: 'edit',
-            tooltip: 'Edit Category',
-            onClick: (event, rowData) => handleOpen(rowData),
-          },
-          {
-            icon: 'delete',
-            tooltip: 'delete Category',
-            onClick: (event, rowData) => handleDelete(rowData),
-          },
-          {
-            icon: 'add',
-            tooltip: 'Add New Category',
-            isFreeAction: true,
-            onClick: (event) => navigate('/admindashboard/category'),
-          },
-        ]}
-      />
-    );
-  }
+        ),
+      },
+      { key: 'categoryname', header: 'Category Name', sortable: true, className: 'font-semibold text-foreground' },
+      {
+        key: 'actions',
+        header: 'Actions',
+        className: 'w-28 text-right',
+        render: (row) => (
+          <div className="inline-flex items-center gap-1">
+            <Button variant="ghost" size="icon-sm" onClick={() => openEdit(row)} aria-label="Edit category">
+              <Pencil className="h-4 w-4 text-primary" />
+            </Button>
+            <Button variant="ghost" size="icon-sm" onClick={() => setDeleteTarget(row)} aria-label="Delete category">
+              <Trash2 className="h-4 w-4 text-destructive" />
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    [],
+  );
 
   return (
-    <div style={useStyles.root}>
-      <div style={useStyles.boxDisplay}>{showCategory()}</div>
-      {showCategoryForm()}
+    <div>
+      <AdminPageHeader
+        title="Categories"
+        subtitle="Manage top-level product categories across your store."
+        action={
+          <AdminActionButton
+            to="/admindashboard/category"
+            label="Add Category"
+            icon={<Plus className="h-4 w-4" />}
+          />
+        }
+      />
+
+      <DataTable
+        data={rows}
+        columns={columns}
+        rowKey={(r) => r.categoryid}
+        loading={loading}
+        searchPlaceholder="Search categories..."
+        emptyTitle="No categories found"
+      />
+
+      <Dialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Category</DialogTitle>
+            <DialogDescription>Update the category name or replace its icon.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-cat-name">Category Name</Label>
+              <Input id="edit-cat-name" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Icon</Label>
+              <SingleImageUpload
+                label="Replace Icon"
+                previewUrl={previewUrl}
+                onSelect={(f, url) => {
+                  setNewFile(f);
+                  setPreviewUrl(url);
+                }}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditing(null)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button onClick={handleSave} disabled={saving}>
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+              Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title={`Delete "${deleteTarget?.categoryname}"?`}
+        description="Deleting a category may affect associated subcategories and products."
+        onConfirm={handleDelete}
+        loading={deleting}
+      />
     </div>
   );
 }

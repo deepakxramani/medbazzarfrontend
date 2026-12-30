@@ -1,285 +1,280 @@
-import { lazy, Suspense, useState, useEffect } from 'react';
-import useMediaQuery from '@mui/material/useMediaQuery';
-import { useTheme } from '@mui/material/styles';
-import Skeleton from 'react-loading-skeleton';
-import 'react-loading-skeleton/dist/skeleton.css';
-import Header from '../../components/userinterface/Header';
-import FooterComponent from '../../components/userinterface/FooterComponent';
-import { postData, getData } from '../../services/FetchNodeServices';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  ArrowRight,
+  Sparkles,
+  ShieldCheck,
+  Truck,
+  Clock,
+  Tag,
+  AlertCircle,
+  RefreshCw,
+} from 'lucide-react';
+import { getData, postData } from '@/services/api';
+import { useAsync } from '@/hooks/useAsync';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import type { Banner, Brand, Category, Concern, ProductDetail } from '@/types';
+import { StorefrontLayout } from '@/components/layout/StorefrontLayout';
+import { HeroCarousel } from '@/components/storefront/HeroCarousel';
+import { BrandStrip } from '@/components/storefront/BrandStrip';
+import { CategoryStrip } from '@/components/storefront/CategoryStrip';
+import { ConcernStrip } from '@/components/storefront/ConcernStrip';
+import { ProductCard } from '@/components/storefront/ProductCard';
+import { Carousel } from '@/components/ui/carousel';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 
-// Lazy load components
-const SliderComponent = lazy(
-  () => import('../../components/userinterface/SliderComponent'),
-);
-const BrandsSliderComponent = lazy(
-  () => import('../../components/userinterface/BrandsSliderComponent'),
-);
-const CategoriesSliderComponent = lazy(
-  () => import('../../components/userinterface/CategoriesSliderComponent'),
-);
-const ProductCard = lazy(
-  () => import('../../components/userinterface/ProductCard'),
-);
-const ConcernSlider = lazy(
-  () => import('../../components/userinterface/ConcernSlider'),
-);
-
-// Skeleton Components
-const BannerSkeleton = () => (
-  <div style={{ width: '95%', maxWidth: 1200, margin: '0 auto' }}>
-    <Skeleton height={'min(400px, 50vh)'} borderRadius={15} />
-  </div>
-);
-
-const SliderSkeleton = ({ count = 8 }) => (
-  <div style={{ width: '95%', display: 'flex', gap: 15, overflow: 'hidden' }}>
-    {[...Array(count)].map((_, i) => (
-      <div key={i} style={{ flex: '0 0 auto', width: 120 }}>
-        <Skeleton height={120} borderRadius={15} />
+function SectionHeader({
+  title,
+  subtitle,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  subtitle?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="flex items-end justify-between gap-4 mb-5">
+      <div>
+        <h2 className="text-xl sm:text-2xl font-bold text-foreground">{title}</h2>
+        {subtitle && <p className="text-sm text-muted-foreground mt-0.5">{subtitle}</p>}
       </div>
-    ))}
-  </div>
-);
+      {actionLabel && onAction && (
+        <Button variant="ghost" size="sm" onClick={onAction} className="text-primary hover:bg-primary-soft shrink-0">
+          {actionLabel}
+          <ArrowRight className="h-4 w-4" />
+        </Button>
+      )}
+    </div>
+  );
+}
 
-const ProductsSkeleton = () => (
-  <div
-    style={{
-      display: 'flex',
-      gap: 20,
-      width: '95%',
-      overflow: 'hidden',
-      margin: '0 auto',
-    }}
-  >
-    {[...Array(6)].map((_, i) => (
-      <div key={i} style={{ flex: '0 0 auto', width: 220 }}>
-        <Skeleton height={250} borderRadius={10} />
-        <Skeleton height={20} style={{ marginTop: 10 }} />
-        <Skeleton height={20} width='60%' style={{ marginTop: 5 }} />
-      </div>
-    ))}
-  </div>
-);
+function SectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl border border-red-200 bg-destructive-soft px-4 py-3 text-sm text-destructive">
+      <span className="inline-flex items-center gap-2">
+        <AlertCircle className="h-4 w-4 shrink-0" />
+        {message}
+      </span>
+      <Button variant="outline" size="sm" onClick={onRetry} className="bg-white">
+        <RefreshCw className="h-3.5 w-3.5" />
+        Retry
+      </Button>
+    </div>
+  );
+}
 
 export default function Home() {
-  const [bannerList, setBannerList] = useState([]);
-  const [brandList, setBrandList] = useState([]);
-  const [categoryList, setCategoryList] = useState([]);
-  const [concernList, setConcernList] = useState([]);
-  const [productListByOffer, setProductListByOffer] = useState([]);
-  const [pageRefresh, setPageRefresh] = useState(false);
+  useDocumentTitle();
+  const navigate = useNavigate();
 
-  // Loading states
-  const [loadingBanners, setLoadingBanners] = useState(true);
-  const [loadingBrands, setLoadingBrands] = useState(true);
-  const [loadingCategories, setLoadingCategories] = useState(true);
-  const [loadingProducts, setLoadingProducts] = useState(true);
-  const [loadingConcerns, setLoadingConcerns] = useState(true);
-
-  const theme = useTheme();
-  const matchesMd = useMediaQuery(theme.breakpoints.down('md'));
-  const matchesSM = useMediaQuery(theme.breakpoints.down('sm'));
-
-  const fetchAllBanners = async () => {
-    try {
-      setLoadingBanners(true);
-      const result = await postData('userinterface/show_all_banners', {
-        bannertype: 'General',
-      });
-      setBannerList(result.data);
-    } catch (error) {
-      console.error('Error fetching banners:', error);
-    } finally {
-      setLoadingBanners(false);
-    }
-  };
-
-  const fetchAllBrands = async () => {
-    try {
-      setLoadingBrands(true);
-      const result = await getData('userinterface/show_all_brands');
-      setBrandList(result.data);
-    } catch (error) {
-      console.error('Error fetching brands:', error);
-    } finally {
-      setLoadingBrands(false);
-    }
-  };
-
-  const fetchAllCategory = async () => {
-    try {
-      setLoadingCategories(true);
-      const result = await getData('userinterface/display_all_category');
-      setCategoryList(result.data);
-    } catch (error) {
-      console.error('Error fetching categories:', error);
-    } finally {
-      setLoadingCategories(false);
-    }
-  };
-
-  const fetchAllProductDetails = async (offertype) => {
-    try {
-      setLoadingProducts(true);
-      const result = await postData(
-        'userinterface/display_all_product_details_by_offer',
-        { offertype: offertype },
-      );
-      setProductListByOffer(result.data);
-    } catch (error) {
-      console.error('Error fetching products:', error);
-    } finally {
-      setLoadingProducts(false);
-    }
-  };
-
-  const fetchAllConcerns = async () => {
-    try {
-      setLoadingConcerns(true);
-      const result = await getData('userinterface/display_all_concerns');
-      setConcernList(result.data);
-    } catch (error) {
-      console.error('Error fetching concerns:', error);
-    } finally {
-      setLoadingConcerns(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchAllBanners();
-    fetchAllBrands();
-    fetchAllCategory();
-    fetchAllProductDetails('deal of the day!');
-    fetchAllConcerns();
-  }, []);
+  const banners = useAsync<Banner[]>(
+    () => postData('userinterface/show_all_banners', { bannertype: 'General' }),
+    [],
+  );
+  const brands = useAsync<Brand[]>(
+    () => getData('userinterface/show_all_brands'),
+    [],
+  );
+  const categories = useAsync<Category[]>(
+    () => getData('userinterface/display_all_category'),
+    [],
+  );
+  const deals = useAsync<ProductDetail[]>(
+    () =>
+      postData('userinterface/display_all_product_details_by_offer', {
+        offertype: 'deal of the day!',
+      }),
+    [],
+  );
+  const concerns = useAsync<Concern[]>(
+    () => getData('userinterface/display_all_concerns'),
+    [],
+  );
 
   return (
-    <div style={{ fontFamily: 'Kanit, sans-serif' }}>
-      <Header />
+    <StorefrontLayout>
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8 space-y-10 sm:space-y-14">
+        {/* Hero Intro Strip */}
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-700 text-white p-6 sm:p-10 shadow-lg">
+          <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/10 blur-3xl" aria-hidden="true" />
+          <div className="absolute -left-20 -bottom-24 h-64 w-64 rounded-full bg-teal-300/15 blur-3xl" aria-hidden="true" />
 
-      <div style={{ display: 'flex', justifyContent: 'center', marginTop: 20 }}>
-        <Suspense fallback={<BannerSkeleton />}>
-          {loadingBanners ? (
-            <BannerSkeleton />
+          <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="max-w-xl space-y-4">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur">
+                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                Trusted Online Pharmacy
+              </span>
+              <h1 className="text-3xl sm:text-4xl lg:text-[2.6rem] font-extrabold leading-tight tracking-tight">
+                Healthcare essentials delivered to your doorstep.
+              </h1>
+              <p className="text-sm sm:text-base text-emerald-100 leading-relaxed">
+                Shop genuine medicines, wellness supplements, personal care, and daily healthcare products from top trusted brands.
+              </p>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Button
+                  size="lg"
+                  onClick={() => navigate('/filterpage')}
+                  className="bg-white text-emerald-900 hover:bg-emerald-50"
+                >
+                  Shop All Products
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+                <Button
+                  size="lg"
+                  variant="ghost"
+                  onClick={() => navigate('/filterpage?discounted=1')}
+                  className="border border-white/30 text-white hover:bg-white/10 hover:text-white"
+                >
+                  <Tag className="h-4 w-4" />
+                  Today&apos;s Deals
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 sm:gap-4 shrink-0">
+              {[
+                { icon: ShieldCheck, label: 'Genuine', value: '100%' },
+                { icon: Truck, label: 'Free Ship', value: '₹499+' },
+                { icon: Clock, label: 'Delivery', value: '1–3 Days' },
+              ].map(({ icon: Icon, label, value }) => (
+                <div
+                  key={label}
+                  className="rounded-2xl bg-white/10 backdrop-blur border border-white/15 p-3.5 sm:p-4 text-center min-w-[92px]"
+                >
+                  <Icon className="mx-auto h-5 w-5 text-emerald-200 mb-1.5" />
+                  <p className="text-base sm:text-lg font-extrabold leading-none">{value}</p>
+                  <p className="text-[11px] text-emerald-100 mt-1">{label}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Promotional Banners */}
+        {(banners.loading || banners.data.length > 0 || banners.error) && (
+          <section>
+            {banners.loading ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} className="aspect-[16/9] rounded-2xl" />
+                ))}
+              </div>
+            ) : banners.error ? (
+              <SectionError message={banners.error} onRetry={banners.refetch} />
+            ) : (
+              <HeroCarousel banners={banners.data} />
+            )}
+          </section>
+        )}
+
+        {/* Categories */}
+        <section>
+          <SectionHeader
+            title="Browse by Category"
+            subtitle="Explore essentials organized for your family's needs"
+            actionLabel="View all"
+            onAction={() => navigate('/filterpage')}
+          />
+          {categories.loading ? (
+            <div className="flex gap-4 overflow-hidden">
+              {Array.from({ length: 7 }).map((_, i) => (
+                <Skeleton key={i} className="h-36 w-36 shrink-0 rounded-2xl" />
+              ))}
+            </div>
+          ) : categories.error ? (
+            <SectionError message={categories.error} onRetry={categories.refetch} />
           ) : (
-            <SliderComponent data={bannerList} />
+            <CategoryStrip categories={categories.data} />
           )}
-        </Suspense>
-      </div>
+        </section>
 
-      <div
-        style={{
-          textAlign: 'center',
-          display: 'flex',
-          justifyContent: 'center',
-          flexDirection: 'column',
-          marginTop: 20,
-          padding: 30,
-        }}
-      >
-        <h3
-          style={{
-            fontSize: matchesMd ? '1.1rem' : '1.5rem',
-            textAlign: 'start',
-            marginLeft: 10,
-          }}
-        >
-          Browse by brands
-        </h3>
-
-        <div
-          style={{ display: 'flex', justifyContent: 'center', marginTop: 20 }}
-        >
-          <Suspense fallback={<SliderSkeleton count={matchesMd ? 6 : 11} />}>
-            {loadingBrands ? (
-              <SliderSkeleton count={matchesMd ? 6 : 11} />
-            ) : (
-              <BrandsSliderComponent data={brandList} />
-            )}
-          </Suspense>
-        </div>
-      </div>
-
-      <div
-        style={{
-          textAlign: 'center',
-          display: 'flex',
-          justifyContent: 'center',
-          flexDirection: 'column',
-          marginTop: 20,
-          padding: 30,
-        }}
-      >
-        <h1
-          style={{
-            fontSize: matchesMd ? '1.1rem' : '1.5rem',
-            textAlign: 'start',
-            marginLeft: 10,
-          }}
-        >
-          Browse by category
-        </h1>
-        <div
-          style={{ display: 'flex', justifyContent: 'center', marginTop: 20 }}
-        >
-          <Suspense fallback={<SliderSkeleton count={matchesMd ? 6 : 11} />}>
-            {loadingCategories ? (
-              <SliderSkeleton count={matchesMd ? 6 : 11} />
-            ) : (
-              <CategoriesSliderComponent data={categoryList} />
-            )}
-          </Suspense>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', padding: 30, gap: 1 }}>
-        <Suspense fallback={<ProductsSkeleton />}>
-          {loadingProducts ? (
-            <ProductsSkeleton />
+        {/* Deal of the Day */}
+        <section>
+          <SectionHeader
+            title="Deal of the Day"
+            subtitle="Handpicked offers with the best savings today"
+            actionLabel="All deals"
+            onAction={() => navigate('/filterpage?discounted=1')}
+          />
+          {deals.loading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="space-y-3 rounded-2xl border border-border bg-white p-3">
+                  <Skeleton className="aspect-square rounded-xl" />
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-4 w-1/2" />
+                  <Skeleton className="h-8 w-full rounded-lg" />
+                </div>
+              ))}
+            </div>
+          ) : deals.error ? (
+            <SectionError message={deals.error} onRetry={deals.refetch} />
+          ) : deals.data.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border bg-white p-8 text-center">
+              <p className="text-sm text-muted-foreground">
+                No deals available right now. Explore our full catalog instead.
+              </p>
+              <Button asChild size="sm" className="mt-3">
+                <Link to="/filterpage">Browse Catalog</Link>
+              </Button>
+            </div>
           ) : (
-            <ProductCard
-              pageRefresh={pageRefresh}
-              setPageRefresh={setPageRefresh}
-              title='Deal of the day!'
-              data={productListByOffer}
-            />
+            <Carousel scrollStep={320} ariaLabel="Deal of the day products">
+              {deals.data.map((product) => (
+                <div
+                  key={product.productdetailid}
+                  className="snap-start shrink-0 w-[215px] sm:w-[235px]"
+                >
+                  <ProductCard product={product} />
+                </div>
+              ))}
+            </Carousel>
           )}
-        </Suspense>
-      </div>
+        </section>
 
-      <div
-        style={{
-          textAlign: 'center',
-          display: 'flex',
-          justifyContent: 'center',
-          flexDirection: 'column',
-          marginTop: 20,
-          padding: 30,
-        }}
-      >
-        <h1
-          style={{
-            fontSize: matchesMd ? '1.1rem' : matchesSM ? '1.2rem' : '1.5rem',
-            textAlign: 'start',
-            marginLeft: 10,
-          }}
-        >
-          Shop by concern
-        </h1>
-        <div
-          style={{ display: 'flex', justifyContent: 'center', marginTop: 20 }}
-        >
-          <Suspense fallback={<SliderSkeleton count={matchesMd ? 6 : 11} />}>
-            {loadingConcerns ? (
-              <SliderSkeleton count={matchesMd ? 6 : 11} />
-            ) : (
-              <ConcernSlider data={concernList} />
-            )}
-          </Suspense>
-        </div>
-      </div>
+        {/* Brands */}
+        <section>
+          <SectionHeader
+            title="Shop by Brand"
+            subtitle="Authentic healthcare & wellness brands you trust"
+            actionLabel="Explore"
+            onAction={() => navigate('/filterpage')}
+          />
+          {brands.loading ? (
+            <div className="flex gap-4 overflow-hidden">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <Skeleton key={i} className="h-28 w-28 shrink-0 rounded-2xl" />
+              ))}
+            </div>
+          ) : brands.error ? (
+            <SectionError message={brands.error} onRetry={brands.refetch} />
+          ) : (
+            <BrandStrip brands={brands.data} />
+          )}
+        </section>
 
-      <FooterComponent />
-    </div>
+        {/* Shop by Concern */}
+        <section>
+          <SectionHeader
+            title="Shop by Health Concern"
+            subtitle="Find targeted solutions curated for everyday wellness"
+          />
+          {concerns.loading ? (
+            <div className="flex gap-4 overflow-hidden">
+              {Array.from({ length: 7 }).map((_, i) => (
+                <Skeleton key={i} className="h-36 w-36 shrink-0 rounded-2xl" />
+              ))}
+            </div>
+          ) : concerns.error ? (
+            <SectionError message={concerns.error} onRetry={concerns.refetch} />
+          ) : (
+            <ConcernStrip concerns={concerns.data} />
+          )}
+        </section>
+      </div>
+    </StorefrontLayout>
   );
 }

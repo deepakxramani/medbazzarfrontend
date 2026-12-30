@@ -1,287 +1,206 @@
-import MaterialTable from '@material-table/core';
-import { brandStyles } from './BrandCss';
-import { useEffect, useState } from 'react';
-import { getData, postData, serverURL } from '../../services/FetchNodeServices';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-
-import { Button, Grid, Avatar, TextField } from '@mui/material';
-import TitleComponent from '../../components/admin/TitleComponent';
-import Swal from 'sweetalert2';
-import { useNavigate } from 'react-router-dom';
-import mainLogo from '../../../src/assets/logo2.png';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pencil, Trash2, Plus, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { getData, postData } from '@/services/api';
+import { getImageUrl } from '@/lib/utils';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import type { Brand } from '@/types';
+import { AdminActionButton, AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { SingleImageUpload } from '@/components/admin/ImageUpload';
+import { ConfirmDeleteDialog } from '@/components/admin/ConfirmDeleteDialog';
+import { DataTable, type ColumnDef } from '@/components/ui/data-table';
+import { SafeImage } from '@/components/common/SafeImage';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export default function DisplayAllBrands() {
-  var navigate = useNavigate();
+  useDocumentTitle('Brands');
+  const [rows, setRows] = useState<Brand[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const [brandData, setBrandData] = useState([]);
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState<{ brand?: string | null; picture?: string | null }>({});
-  const [brand, setBrand] = useState('');
-  const [brandId, setBrandId] = useState('');
-  const [showBtn, setShowBtn] = useState(false);
-  const [tempPicture, setTepmPicture] = useState('');
-  const [picture, setPicture] = useState({ file: 'brandicon.png', bytes: '' });
+  const [editing, setEditing] = useState<Brand | null>(null);
+  const [name, setName] = useState('');
+  const [newFile, setNewFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const handlePicture = (event: any) => {
-    setPicture({
-      file: URL.createObjectURL(event.target.files[0]),
-      bytes: event.target.files[0],
-    });
-    setShowBtn(true);
-  };
+  const [deleteTarget, setDeleteTarget] = useState<Brand | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const handleError = (label: any, msg: any) => {
-    setError((prev) => ({ ...prev, [label]: msg }));
-  };
-  const handleCancel = () => {
-    setPicture({ file: tempPicture, bytes: '' });
-    setShowBtn(false);
-  };
-
-  const handleEditData = async () => {
-    var submit = true;
-    if (brand.length === 0) {
-      handleError('brand', 'Pls Input  Brand Name');
-      submit = false;
-    }
-    if (submit) {
-      var body = { brandid: brandId, brandname: brand };
-      var result = await postData('brands/edit_brand_data', body);
-      if (result.status) {
-        toast.success(result.message);
-      } else {
-        toast.error(result.message);
-      }
-      fetchAllBrand();
-    }
-  };
-
-  const handleEditPicture = async () => {
-    var formData = new FormData();
-    formData.append('brandid', brandId);
-    formData.append('brandicon', picture.bytes);
-    var result = await postData('brands/edit_brand_icon', formData);
-    if (result.status) {
-      toast.success(result.message);
-      setShowBtn(false);
-    } else {
-      toast.error(result.message);
-    }
-    fetchAllBrand();
-  };
-
-  const handleDelete = async (rowData) => {
-    Swal.fire({
-      title: 'Do you want to delete the brand?',
-      toast: true,
-      showDenyButton: true,
-      showCancelButton: true,
-      confirmButtonText: 'Delete',
-      denyButtonText: `Don't Delete`,
-    }).then(async (swalResult) => {
-      /* Read more about isConfirmed, isDenied below */
-      if (swalResult.isConfirmed) {
-        var body = { brandid: rowData.brandid };
-        var deleteResult = await postData('brands/delete_brand_data', body);
-        if (deleteResult.status) {
-          Swal.fire({ toast: true, title: 'Deleted', icon: 'success' });
-          fetchAllBrand();
-        } else {
-          Swal.fire({
-            toast: true,
-            title: ' Fail to Delete Record',
-            icon: 'success',
-          });
-        }
-      } else if (swalResult.isDenied) {
-        Swal.fire({ toast: true, title: 'Your Record is safe', icon: 'info' });
-      }
-    });
-  };
-
-  const fetchAllBrand = async () => {
-    var result = await getData('brands/display_all_brands');
-
-    if (result.status) {
-      setBrandData(result.data);
-    }
-  };
-  useEffect(function () {
-    fetchAllBrand();
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    const res = await getData<Brand[]>('brands/display_all_brands');
+    setLoading(false);
+    if (res.ok && res.status && Array.isArray(res.data)) setRows(res.data);
+    else if (!res.ok) toast.error(res.error || 'Failed to load brands.');
   }, []);
 
-  const handleClose = () => {
-    setOpen(false);
-    setShowBtn(false);
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
+
+  const openEdit = (row: Brand) => {
+    setEditing(row);
+    setName(row.brandname);
+    setNewFile(null);
+    setPreviewUrl(getImageUrl(row.brandicon));
   };
-  const handleOpen = (rowData: any) => {
-    setOpen(true);
-    setBrandId(rowData.brandid);
-    setBrand(rowData.brandname);
-    setPicture({ file: `${serverURL}/images/${rowData.brandicon}`, bytes: '' });
-    setTepmPicture(`${serverURL}/images/${rowData.brandicon}`);
+
+  const handleSave = async () => {
+    if (!editing) return;
+    if (!name.trim()) {
+      toast.error('Brand name is required.');
+      return;
+    }
+    setSaving(true);
+    const res = await postData('brands/edit_brand_data', {
+      brandid: editing.brandid,
+      brandname: name.trim(),
+    });
+    let picOk = true;
+    if (newFile) {
+      const fd = new FormData();
+      fd.append('brandid', String(editing.brandid));
+      fd.append('brandicon', newFile);
+      const picRes = await postData('brands/edit_brand_icon', fd);
+      picOk = picRes.ok && picRes.status;
+      if (!picOk) toast.error(picRes.message || 'Failed to update brand logo.');
+    }
+    setSaving(false);
+
+    if (res.ok && res.status) {
+      if (picOk) toast.success(res.message || 'Brand updated!');
+      setEditing(null);
+      fetchAll();
+    } else {
+      toast.error(res.message || 'Failed to update brand.');
+    }
   };
 
-  const showBrandForm = () => {
-    return (
-      <Dialog open={open} onClose={handleClose} maxWidth={'md'}>
-        <DialogContent>
-          <div style={brandStyles.box}>
-            <Grid container spacing={3}>
-              <Grid item xs={12}>
-                <TitleComponent
-                  title='Edit Brands'
-                  listicon='list.png'
-                  logo='logo.png'
-                  page='/admindashboard/brand'
-                />
-              </Grid>
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const res = await postData('brands/delete_brand_data', {
+      brandid: deleteTarget.brandid,
+    });
+    setDeleting(false);
+    if (res.ok && res.status) {
+      toast.success('Brand deleted');
+      setDeleteTarget(null);
+      fetchAll();
+    } else {
+      toast.error(res.message || 'Failed to delete brand.');
+    }
+  };
 
-              <Grid item xs={12}>
-                <TextField
-                  value={brand}
-                  onFocus={() => handleError('brand', null)}
-                  error={!!error.brand}
-                  helperText={
-                    <span style={{ fontFamily: 'kanit', fontSize: 13 }}>
-                      {error.brand}
-                    </span>
-                  }
-                  onChange={(event) => setBrand(event.target.value)}
-                  label='Brand Name'
-                  fullWidth
-                />
-              </Grid>
-
-              <Grid item xs={6}>
-                {showBtn ? (
-                  <div
-                    style={{
-                      width: '100%',
-                      height: 100,
-                      justifyContent: 'space-evenly',
-                      display: 'flex',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Button variant='contained' onClick={handleEditPicture}>
-                      Save
-                    </Button>
-                    <Button onClick={handleCancel} variant='contained'>
-                      Cancel
-                    </Button>{' '}
-                  </div>
-                ) : (
-                  <div
-                    style={{
-                      width: '100%',
-                      height: 100,
-                      justifyContent: 'space-evenly',
-                      display: 'flex',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Button variant='contained' component='label' fullWidth>
-                      Set New Picture
-                      <input
-                        onClick={() => handleError('picture', null)}
-                        onChange={handlePicture}
-                        type='file'
-                        hidden
-                        accept='images/*'
-                        multiple
-                      />
-                    </Button>
-                  </div>
-                )}
-              </Grid>
-
-              <Grid
-                item
-                xs={6}
-                style={{ display: 'flex', justifyContent: 'center' }}
-              >
-                <Avatar
-                  src={picture.file}
-                  variant='rounded'
-                  style={{ width: 100, height: 100 }}
-                />
-              </Grid>
-            </Grid>
+  const columns = useMemo<ColumnDef<Brand>[]>(
+    () => [
+      { key: 'brandid', header: 'ID', sortable: true, className: 'w-20 font-medium text-muted-foreground' },
+      {
+        key: 'brandicon',
+        header: 'Logo',
+        className: 'w-20',
+        render: (row) => (
+          <div className="h-11 w-11 rounded-xl border border-border bg-slate-50 p-1 overflow-hidden">
+            <SafeImage src={getImageUrl(row.brandicon)} alt={row.brandname} className="object-contain" />
           </div>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleEditData}>Edit Data</Button>
-          <Button onClick={handleClose}>Close</Button>
-        </DialogActions>
-      </Dialog>
-    );
-  };
-
-  function ShowBrand() {
-    return (
-      <MaterialTable
-        title={<img src={mainLogo} alt='Logo' width={150} />}
-        columns={[
-          { title: 'Brand Id', field: 'brandid' },
-          { title: 'Brand Name', field: 'brandname' },
-          {
-            title: 'Icon',
-            field: 'brandicon',
-            render: (rowData) => (
-              <>
-                <img
-                  src={`${serverURL}/images/${rowData.brandicon}`}
-                  alt={rowData.brandname}
-                  style={{ width: 60, height: 60, borderRadius: 30 }}
-                />
-              </>
-            ),
-          },
-        ]}
-        data={brandData}
-        options={{
-          headerStyle: {
-            position: 'sticky',
-            top: 0,
-            background: '	#D0D0D0',
-            zIndex: 100,
-          },
-          maxBodyHeight: '340px',
-          paging: true,
-          pageSize: 3,
-          emptyRowsWhenPaging: false,
-          pageSizeOptions: [3, 5, 7, 10],
-        }}
-        actions={[
-          {
-            icon: 'edit',
-            tooltip: 'Edit Brand',
-            onClick: (event, rowData) => handleOpen(rowData),
-          },
-          {
-            icon: 'delete',
-            tooltip: 'Delete Brand',
-            onClick: (event, rowData) => handleDelete(rowData),
-          },
-          {
-            icon: 'add',
-            tooltip: 'Add New Brand',
-            isFreeAction: true,
-            onClick: (event) => navigate('/admindashboard/brand'),
-          },
-        ]}
-      />
-    );
-  }
+        ),
+      },
+      { key: 'brandname', header: 'Brand Name', sortable: true, className: 'font-semibold text-foreground' },
+      {
+        key: 'actions',
+        header: 'Actions',
+        className: 'w-28 text-right',
+        render: (row) => (
+          <div className="inline-flex items-center gap-1">
+            <Button variant="ghost" size="icon-sm" onClick={() => openEdit(row)} aria-label="Edit brand">
+              <Pencil className="h-4 w-4 text-primary" />
+            </Button>
+            <Button variant="ghost" size="icon-sm" onClick={() => setDeleteTarget(row)} aria-label="Delete brand">
+              <Trash2 className="h-4 w-4 text-destructive" />
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    [],
+  );
 
   return (
-    <div style={brandStyles.mainBox}>
-      <div style={brandStyles.boxDisplay}>{ShowBrand()}</div>
-      {showBrandForm()}
+    <div>
+      <AdminPageHeader
+        title="Brands"
+        subtitle="Manage healthcare and wellness brands available in your catalog."
+        action={
+          <AdminActionButton
+            to="/admindashboard/brand"
+            label="Add Brand"
+            icon={<Plus className="h-4 w-4" />}
+          />
+        }
+      />
+
+      <DataTable
+        data={rows}
+        columns={columns}
+        rowKey={(r) => r.brandid}
+        loading={loading}
+        searchPlaceholder="Search brands..."
+        emptyTitle="No brands found"
+      />
+
+      <Dialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Brand</DialogTitle>
+            <DialogDescription>Update the brand name or replace its logo.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-brand-name">Brand Name</Label>
+              <Input id="edit-brand-name" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Brand Logo</Label>
+              <SingleImageUpload
+                label="Replace Logo"
+                previewUrl={previewUrl}
+                onSelect={(f, url) => {
+                  setNewFile(f);
+                  setPreviewUrl(url);
+                }}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditing(null)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button onClick={handleSave} disabled={saving}>
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+              Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title={`Delete "${deleteTarget?.brandname}"?`}
+        description="This action cannot be undone."
+        onConfirm={handleDelete}
+        loading={deleting}
+      />
     </div>
   );
 }

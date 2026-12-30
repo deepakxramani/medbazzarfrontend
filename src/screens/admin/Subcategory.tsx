@@ -1,186 +1,145 @@
-import { useState, useEffect } from 'react';
-import TitleComponent from '../../components/admin/TitleComponent';
-import { subcategoryStyle } from './SubcategoryCss';
-import { Grid, TextField, Button, Avatar } from '@mui/material';
-import { FormControl, Select, MenuItem, InputLabel } from '@mui/material';
-import { postData, getData } from '../../services/FetchNodeServices';
-import Swal from 'sweetalert2';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Loader2, RotateCcw } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { getData, postData } from '@/services/api';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import type { Category } from '@/types';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { SingleImageUpload } from '@/components/admin/ImageUpload';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
-interface SubcategoryError {
-  categoryid?: string | null;
-  subCategory?: string | null;
-  picture?: string | null;
-}
-
-export default function Subcategory(props) {
-  const [picture, setPicture] = useState({
-    file: 'subcategory.png',
-    bytes: '',
-  });
-  const [error, setError] = useState<SubcategoryError>({});
+export default function Subcategory() {
+  useDocumentTitle('Add Sub-category');
+  const [categories, setCategories] = useState<Category[]>([]);
   const [categoryId, setCategoryId] = useState('');
   const [subCategory, setSubCategory] = useState('');
-  const [categoryList, setCategoryList] = useState([]);
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
 
-  const fetchAllCategory = async () => {
-    var result = await getData('category/display_all_category');
-    if (result.status) {
-      setCategoryList(result.data);
-    }
-  };
-
-  useEffect(function () {
-    fetchAllCategory();
+  useEffect(() => {
+    getData<Category[]>('category/display_all_category').then((res) => {
+      if (res.ok && res.status && Array.isArray(res.data)) setCategories(res.data);
+    });
   }, []);
-  const handleError = (label, msg) => {
-    setError((prev) => ({ ...prev, [label]: msg }));
-  };
-  const fillAllCategory = () => {
-    return categoryList.map((item) => {
-      return <MenuItem value={item.categoryid}>{item.categoryname}</MenuItem>;
-    });
-  };
-
-  const handleSubmit = async () => {
-    var submit = true;
-    if (categoryId.length === 0) {
-      handleError('categoryid', 'Pls Input CategoryId....');
-      submit = false;
-    }
-    if (subCategory.length === 0) {
-      handleError('subCategory', 'Pls Input Subcategory Name....');
-      submit = false;
-    }
-    if (picture.bytes.length === 0) {
-      handleError('picture', 'Pls Choose Icon....');
-      submit = false;
-    }
-    if (submit) {
-      var formData = new FormData();
-      formData.append('categoryid', categoryId);
-      formData.append('subcategoryname', subCategory);
-      formData.append('picture', picture.bytes);
-      var result = await postData('subcategory/submit_subcategory', formData);
-      if (result.status) {
-        Swal.fire({
-          icon: 'success',
-          title: result.message,
-          timer: 1500,
-          toast: true,
-        });
-      } else {
-        Swal.fire({
-          icon: 'error',
-          title: result.message,
-          timer: 1500,
-          toast: true,
-        });
-      }
-    }
-  };
-  const handlePicture = (event: any) => {
-    setPicture({
-      file: URL.createObjectURL(event.target.files[0]),
-      bytes: event.target.files[0],
-    });
-  };
 
   const handleReset = () => {
-    setPicture({ file: 'subcategory.png', bytes: '' });
     setCategoryId('');
     setSubCategory('');
+    setFile(null);
+    setPreviewUrl('');
+    setErrors({});
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const next: Record<string, string> = {};
+    if (!categoryId) next.categoryId = 'Please select a category.';
+    if (!subCategory.trim()) next.subCategory = 'Sub-category name is required.';
+    if (!file) next.picture = 'Please upload an icon.';
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    const formData = new FormData();
+    formData.append('categoryid', categoryId);
+    formData.append('subcategoryname', subCategory.trim());
+    formData.append('picture', file!);
+
+    setSubmitting(true);
+    const res = await postData('subcategory/submit_subcategory', formData);
+    setSubmitting(false);
+
+    if (res.ok && res.status) {
+      toast.success(res.message || 'Sub-category created!');
+      handleReset();
+    } else {
+      toast.error(res.message || 'Failed to create sub-category.');
+    }
   };
 
   return (
-    <div style={subcategoryStyle.mainBox}>
-      <div style={subcategoryStyle.box}>
-        <Grid container spacing={3}>
-          <Grid item xs={12}>
-            <TitleComponent
-              logo='logo.png'
-              title=' Add New Sub Categories'
-              listicon='list.png'
-              page='/admindashboard/displayallsubcategory'
-            />
-          </Grid>
+    <div className="max-w-2xl">
+      <AdminPageHeader
+        title="Add New Sub-category"
+        subtitle="Nest specialized product groups inside a parent category."
+        backTo="/admindashboard/displayallsubcategory"
+      />
+      <Card className="p-6">
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="space-y-1.5">
+            <Label>Parent Category *</Label>
+            <Select
+              value={categoryId}
+              onValueChange={(v) => {
+                setCategoryId(v);
+                setErrors((p) => ({ ...p, categoryId: '' }));
+              }}
+            >
+              <SelectTrigger error={Boolean(errors.categoryId)}>
+                <SelectValue placeholder="Select category" />
+              </SelectTrigger>
+              <SelectContent>
+                {categories.map((c) => (
+                  <SelectItem key={c.categoryid} value={String(c.categoryid)}>
+                    {c.categoryname}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {errors.categoryId && <p className="text-xs text-destructive">{errors.categoryId}</p>}
+          </div>
 
-          <Grid item xs={12}>
-            <FormControl fullWidth>
-              <InputLabel>Category</InputLabel>
-              <Select
-                label='Category'
-                value={categoryId}
-                onChange={(event) => setCategoryId(event.target.value)}
-              >
-                {fillAllCategory()}
-              </Select>
-            </FormControl>
-          </Grid>
-
-          <Grid item xs={12}>
-            <TextField
+          <div className="space-y-1.5">
+            <Label htmlFor="sub-name">Sub-category Name *</Label>
+            <Input
+              id="sub-name"
+              placeholder="e.g. Skin Care"
               value={subCategory}
-              onFocus={() => handleError('subCategory', null)}
-              error={!!error.subCategory}
-              helperText={
-                <span style={{ fontSize: 13, fontFamily: 'kanit' }}>
-                  {error.subCategory}
-                </span>
-              }
-              onChange={(event) => setSubCategory(event.target.value)}
-              label='Subcategory Name'
-              fullWidth
+              error={Boolean(errors.subCategory)}
+              onChange={(e) => {
+                setSubCategory(e.target.value);
+                setErrors((p) => ({ ...p, subCategory: '' }));
+              }}
             />
-          </Grid>
+            {errors.subCategory && <p className="text-xs text-destructive">{errors.subCategory}</p>}
+          </div>
 
-          <Grid item xs={6}>
-            <Button variant='contained' component='label' fullWidth>
-              Upload
-              <input
-                onClick={() => handleError('picture', null)}
-                onChange={handlePicture}
-                type='file'
-                hidden
-                accept='images/*'
-              />
+          <div className="space-y-1.5">
+            <Label>Icon *</Label>
+            <SingleImageUpload
+              previewUrl={previewUrl}
+              error={errors.picture}
+              onSelect={(f, url) => {
+                setFile(f);
+                setPreviewUrl(url);
+                setErrors((p) => ({ ...p, picture: '' }));
+              }}
+            />
+          </div>
+
+          <div className="flex items-center gap-3 pt-2">
+            <Button type="submit" disabled={submitting}>
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              Submit Sub-category
             </Button>
-            {error.picture ? (
-              <span
-                style={{
-                  fontSize: 13,
-                  fontFamily: 'Kanit',
-                  margin: '5%',
-                  color: '#d32f2f',
-                }}
-              >
-                {' '}
-                {error.picture}
-              </span>
-            ) : (
-              <></>
-            )}
-          </Grid>
-          <Grid
-            item
-            xs={6}
-            style={{ display: 'flex', justifyContent: 'center' }}
-          >
-            <Avatar alt='Remy Sharp' src={picture.file} variant='rounded' />
-          </Grid>
-
-          <Grid item xs={6}>
-            <Button variant='contained' onClick={handleSubmit} fullWidth>
-              Submit
-            </Button>
-          </Grid>
-
-          <Grid item xs={6}>
-            <Button variant='contained' onClick={handleReset} fullWidth>
+            <Button type="button" variant="outline" onClick={handleReset} disabled={submitting}>
+              <RotateCcw className="h-4 w-4" />
               Reset
             </Button>
-          </Grid>
-        </Grid>
-      </div>
+          </div>
+        </form>
+      </Card>
     </div>
   );
 }

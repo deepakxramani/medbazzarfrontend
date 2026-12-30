@@ -1,138 +1,103 @@
+import { useState, type FormEvent } from 'react';
+import { Loader2, RotateCcw } from 'lucide-react';
 import toast from 'react-hot-toast';
-import TitleComponent from '../../components/admin/TitleComponent';
-import { postData } from '../../services/FetchNodeServices';
-import { brandStyles } from './BrandCss';
-import { Grid, Button, TextField, Avatar } from '@mui/material';
-import { useState } from 'react';
-import Swal from 'sweetalert2';
-
-interface BrandError {
-  brand?: string | null;
-  picture?: string | null;
-}
+import { postData } from '@/services/api';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { SingleImageUpload } from '@/components/admin/ImageUpload';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
 
 export default function Brand() {
+  useDocumentTitle('Add Brand');
   const [brand, setBrand] = useState('');
-  const [error, setError] = useState<BrandError>({});
-  const [picture, setPicture] = useState({ file: 'brandicon.png', bytes: '' });
-
-  const handlePicture = (event) => {
-    setPicture({
-      file: URL.createObjectURL(event.target.files[0]),
-      bytes: event.target.files[0],
-    });
-  };
-
-  const handleError = (label, msg) => {
-    setError((prev) => ({ ...prev, [label]: msg }));
-  };
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [errors, setErrors] = useState<{ brand?: string; picture?: string }>({});
+  const [submitting, setSubmitting] = useState(false);
 
   const handleReset = () => {
     setBrand('');
-    setPicture({ file: 'brandicon.png', bytes: '' });
+    setFile(null);
+    setPreviewUrl('');
+    setErrors({});
   };
 
-  const handleSubmit = async () => {
-    var submit = true;
-    if (brand.length === 0) {
-      handleError('brand', 'Pls Input Brand Name....');
-      submit = false;
-    }
-    if (picture.bytes.length === 0) {
-      handleError('picture', 'Pls Choose Icon...');
-      submit = false;
-    }
-    if (submit) {
-      var formData = new FormData();
-      formData.append('brandname', brand);
-      formData.append('brandicon', picture.bytes);
-      var result = await postData('brands/submit_brand', formData);
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const nextErrors: { brand?: string; picture?: string } = {};
+    if (!brand.trim()) nextErrors.brand = 'Brand name is required.';
+    if (!file) nextErrors.picture = 'Please upload a brand logo.';
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
 
-      if (result.status) {
-        toast.success(result.message);
-      } else {
-        toast.error(result.message);
-      }
+    const formData = new FormData();
+    formData.append('brandname', brand.trim());
+    formData.append('brandicon', file!);
+
+    setSubmitting(true);
+    const res = await postData('brands/submit_brand', formData);
+    setSubmitting(false);
+
+    if (res.ok && res.status) {
+      toast.success(res.message || 'Brand added successfully!');
+      handleReset();
+    } else {
+      toast.error(res.message || 'Failed to add brand.');
     }
   };
 
   return (
-    <div style={brandStyles.mainBox}>
-      <div style={brandStyles.box}>
-        <Grid container spacing={3}>
-          <Grid item xs={12}>
-            <TitleComponent
-              logo='logo2.png'
-              title='Add New Brands'
-              listicon='list.png'
-              page='/admindashboard/displayallbrands'
-            />
-          </Grid>
-
-          <Grid item xs={12}>
-            <TextField
+    <div className="max-w-2xl">
+      <AdminPageHeader
+        title="Add New Brand"
+        subtitle="Add a healthcare or wellness brand to the store."
+        backTo="/admindashboard/displayallbrands"
+      />
+      <Card className="p-6">
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="space-y-1.5">
+            <Label htmlFor="brand-name">Brand Name *</Label>
+            <Input
+              id="brand-name"
+              placeholder="e.g. Himalaya"
               value={brand}
-              onFocus={() => handleError('brand', null)}
-              error={!!error.brand}
-              helperText={
-                <span style={{ fontFamily: 'kanit', fontSize: 13 }}>
-                  {error.brand}
-                </span>
-              }
-              onChange={(event) => setBrand(event.target.value)}
-              label='Brand Name'
-              fullWidth
+              error={Boolean(errors.brand)}
+              onChange={(e) => {
+                setBrand(e.target.value);
+                setErrors((p) => ({ ...p, brand: undefined }));
+              }}
             />
-          </Grid>
+            {errors.brand && <p className="text-xs text-destructive">{errors.brand}</p>}
+          </div>
 
-          <Grid item xs={6}>
-            <Button variant='contained' component='label' fullWidth>
-              upload
-              <input
-                onClick={() => handleError('picture', null)}
-                onChange={handlePicture}
-                type='file'
-                hidden
-                accept='images/*'
-                multiple
-              />
+          <div className="space-y-1.5">
+            <Label>Brand Logo *</Label>
+            <SingleImageUpload
+              previewUrl={previewUrl}
+              error={errors.picture}
+              onSelect={(f, url) => {
+                setFile(f);
+                setPreviewUrl(url);
+                setErrors((p) => ({ ...p, picture: undefined }));
+              }}
+            />
+          </div>
+
+          <div className="flex items-center gap-3 pt-2">
+            <Button type="submit" disabled={submitting}>
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              Submit Brand
             </Button>
-            {error.picture ? (
-              <span
-                style={{
-                  fontFamily: 'kanit',
-                  color: '#d32f2f',
-                  marginLeft: '5%',
-                  fontSize: 13,
-                }}
-              >
-                {error.picture}
-              </span>
-            ) : (
-              <></>
-            )}
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            style={{ display: 'flex', justifyContent: 'center' }}
-          >
-            <Avatar alt='Remy Sharp' src={picture.file} variant='rounded' />
-          </Grid>
-
-          <Grid item xs={6}>
-            <Button onClick={handleSubmit} variant='contained' fullWidth>
-              Submit
-            </Button>
-          </Grid>
-          <Grid item xs={6}>
-            <Button onClick={handleReset} variant='contained' fullWidth>
+            <Button type="button" variant="outline" onClick={handleReset} disabled={submitting}>
+              <RotateCcw className="h-4 w-4" />
               Reset
             </Button>
-          </Grid>
-        </Grid>
-      </div>
+          </div>
+        </form>
+      </Card>
     </div>
   );
 }

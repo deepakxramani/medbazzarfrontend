@@ -1,265 +1,160 @@
-import { useState, useEffect } from 'react';
-import { Button, Grid, Avatar } from '@mui/material';
-import { FormControl, Select, MenuItem, InputLabel } from '@mui/material';
-import { useStyles } from './CategoriesCss';
-import TitleComponent from '../../components/admin/TitleComponent';
-import { postData, getData } from '../../services/FetchNodeServices';
-
+import { useEffect, useState, type FormEvent } from 'react';
+import { Loader2, RotateCcw } from 'lucide-react';
 import toast from 'react-hot-toast';
-
-interface BannerErrors {
-  bannerType?: string | null;
-  brandId?: string | null;
-  brand?: string | null;
-  picture?: string | null;
-}
+import { getData, postData } from '@/services/api';
+import { BANNER_TYPES } from '@/lib/constants';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import type { Brand } from '@/types';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { MultiImageUpload } from '@/components/admin/ImageUpload';
+import { Card } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 export default function Banners() {
+  useDocumentTitle('Upload Banners');
   const [bannerType, setBannerType] = useState('');
-  const [brandId, setBrandId] = useState('');
-  const [brandList, setBrandList] = useState([]);
-  const [picture, setPicture] = useState({ file: [], bytes: '' });
-  const [error, setError] = useState<BannerErrors>({});
+  const [brandId, setBrandId] = useState('0');
+  const [brands, setBrands] = useState<Brand[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleError = (label, msg) => {
-    setError((prev) => ({ ...prev, [label]: msg }));
-  };
-  const handleReset = () => {
-    setPicture({ file: [], bytes: '' });
-  };
-  const fetchAllBrands = async () => {
-    var result = await getData('brands/display_all_brands');
-    if (result && result.status) {
-      setBrandList(result.data);
-    }
-  };
-
-  useEffect(function () {
-    fetchAllBrands();
+  useEffect(() => {
+    getData<Brand[]>('brands/display_all_brands').then((res) => {
+      if (res.ok && res.status && Array.isArray(res.data)) setBrands(res.data);
+    });
   }, []);
 
-  const fillAllBrands = () => {
-    return brandList.map((item) => {
-      return (
-        <MenuItem key={item.brandid} value={item.brandid}>
-          {item.brandname}
-        </MenuItem>
-      );
-    });
+  const handleReset = () => {
+    setBannerType('');
+    setBrandId('0');
+    setFiles([]);
+    setErrors({});
   };
 
-  const handleSubmit = async () => {
-    // alert(category.length)
-    var submit = true;
-    if (bannerType.length === 0) {
-      handleError('bannerType', 'Please select banner type!');
-      submit = false;
-      console.log(error);
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const next: Record<string, string> = {};
+    if (!bannerType) next.bannerType = 'Please select a banner type.';
+    if (bannerType === 'Brand' && (!brandId || brandId === '0')) {
+      next.brandId = 'Please select a brand for brand banners.';
     }
-    if (brandId.length === 0) {
-      handleError('brandId', 'Please select brand!');
-      submit = false;
-      console.log(error);
-    }
-    if (picture.file.length < 5) {
-      handleError('picture', 'Please choose atleast 5 pictures!');
-      setPicture({ file: [], bytes: '' });
-      submit = false;
-    }
-    if (submit) {
-      var formData = new FormData();
-      formData.append('bannertype', bannerType);
-      formData.append('brandid', brandId);
+    if (files.length < 5) next.picture = 'Please upload at least 5 banner images.';
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
 
-      picture?.file?.forEach((item, i) => {
-        formData.append('picture' + i, item);
-      });
+    const formData = new FormData();
+    formData.append('bannertype', bannerType);
+    formData.append('brandid', bannerType === 'Brand' ? brandId : '0');
+    files.forEach((f, i) => formData.append(`picture${i}`, f));
 
-      var result = await postData('banner/submit_banner_details', formData);
-      // console.log(result.status)
-      // alert(result.message)
-    }
-    if (result && result.status) {
-      toast.success('Details submitted successfully!');
+    setSubmitting(true);
+    const res = await postData('banner/submit_banner_details', formData);
+    setSubmitting(false);
+
+    if (res.ok && res.status) {
+      toast.success(res.message || 'Banners uploaded successfully!');
+      handleReset();
     } else {
-      toast.error('Something went wrong!');
+      toast.error(res.message || 'Failed to upload banners.');
     }
   };
 
-  const handlePicture = (event) => {
-    // alert(JSON.stringify(event.target.files))
-    // console.log(event.target.files)
-
-    if (Object.values(event.target.files).length >= 5) {
-      setPicture({
-        file: Object.values(event.target.files),
-        bytes: event.target.files,
-      });
-    } else {
-      toast.error('Please upload 5 or more files!');
-    }
-  };
-  const showImages = () => {
-    return picture?.file?.length > 0
-      ? picture.file.map((item, index) => {
-          return (
-            <div
-              style={{
-                marginLeft: 2,
-                marginRight: 2,
-                padding: '0px 4px',
-                cursor: 'pointer',
-              }}
-            >
-              <Avatar
-                key={index}
-                alt='Remy Sharp'
-                src={URL.createObjectURL(item)}
-                style={{ width: 40, height: 40, borderRadius: 20 }}
-                variant='rounded'
-              />
-            </div>
-          );
-        })
-      : null;
-  };
   return (
-    <div style={useStyles.root}>
-      <div style={useStyles.bannerBox}>
-        <Grid container spacing={3}>
-          <Grid item xs={12}>
-            <TitleComponent
-              title='Add Banners'
-              logo='logo.png'
-              listicon='list.png'
-              page=''
-            />
-          </Grid>
+    <div className="max-w-2xl">
+      <AdminPageHeader
+        title="Upload Promotional Banners"
+        subtitle="Add homepage hero banners or brand-specific promotional slides."
+      />
 
-          <Grid item xs={12}>
-            <FormControl fullWidth>
-              <InputLabel>Banner Type</InputLabel>
+      <Card className="p-6">
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label>Banner Type *</Label>
               <Select
-                label='Banner Type'
                 value={bannerType}
-                onChange={(e) => setBannerType(e.target.value)}
-                onFocus={() => handleError('bannerType', null)}
-                error={!!error.bannerType}
+                onValueChange={(v) => {
+                  setBannerType(v);
+                  if (v !== 'Brand') setBrandId('0');
+                  setErrors((p) => ({ ...p, bannerType: '' }));
+                }}
               >
-                <MenuItem value='General'>General</MenuItem>
-                <MenuItem value='Brand'>Brand</MenuItem>
-                <MenuItem value='Trending'>Trending</MenuItem>
-                <MenuItem value='Latest'>Latest</MenuItem>
-                <MenuItem value='Populor'>Populor</MenuItem>
+                <SelectTrigger error={Boolean(errors.bannerType)}>
+                  <SelectValue placeholder="Select banner type" />
+                </SelectTrigger>
+                <SelectContent>
+                  {BANNER_TYPES.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {t}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
-              {error.bannerType ? (
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontFamily: 'Kanit',
-                    margin: '2%',
-                    color: '#d32f2f',
-                  }}
-                >
-                  {' '}
-                  {error.bannerType}
-                </span>
-              ) : (
-                <></>
-              )}
-            </FormControl>
-          </Grid>
+              {errors.bannerType && <p className="text-xs text-destructive">{errors.bannerType}</p>}
+            </div>
 
-          <Grid item xs={12}>
-            <FormControl fullWidth>
-              <InputLabel>Brand</InputLabel>
+            <div className="space-y-1.5">
+              <Label>Brand</Label>
               <Select
-                label='Brand'
                 value={brandId}
-                onChange={(event) => setBrandId(event.target.value)}
-                onFocus={() => handleError('brand', null)}
-                error={!!error.brand}
+                disabled={bannerType !== 'Brand'}
+                onValueChange={(v) => {
+                  setBrandId(v);
+                  setErrors((p) => ({ ...p, brandId: '' }));
+                }}
               >
-                {bannerType === 'Brand' ? (
-                  fillAllBrands()
-                ) : (
-                  <MenuItem value={0}>None</MenuItem>
-                )}
+                <SelectTrigger error={Boolean(errors.brandId)}>
+                  <SelectValue placeholder="None" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">None</SelectItem>
+                  {bannerType === 'Brand' &&
+                    brands.map((b) => (
+                      <SelectItem key={b.brandid} value={String(b.brandid)}>
+                        {b.brandname}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
               </Select>
-              {error.brand ? (
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontFamily: 'Kanit',
-                    margin: '2%',
-                    color: '#d32f2f',
-                  }}
-                >
-                  {' '}
-                  {error.brand}
-                </span>
-              ) : (
-                <></>
-              )}
-            </FormControl>
-          </Grid>
+              {errors.brandId && <p className="text-xs text-destructive">{errors.brandId}</p>}
+            </div>
+          </div>
 
-          <Grid item xs={6}>
-            <Button variant='contained' component='label' fullWidth>
-              Upload
-              <input
-                onClick={() => handleError('picture', null)}
-                onChange={handlePicture}
-                type='file'
-                hidden
-                accept='images/*'
-                multiple
-              />
+          <div className="space-y-1.5">
+            <Label>Banner Images * (minimum 5)</Label>
+            <MultiImageUpload
+              files={files}
+              onChange={(next) => {
+                setFiles(next);
+                setErrors((p) => ({ ...p, picture: '' }));
+              }}
+              minCount={5}
+              error={errors.picture}
+              label="Select Banner Images"
+            />
+          </div>
+
+          <div className="flex items-center gap-3 pt-2">
+            <Button type="submit" disabled={submitting}>
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              Upload Banners
             </Button>
-            {error.picture ? (
-              <span
-                style={{ color: '#d32f2f', fontSize: 12, marginLeft: 12.5 }}
-              >
-                {error.picture}
-              </span>
-            ) : (
-              <></>
-            )}
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            style={{
-              display: 'flex',
-              justifyContent: 'center',
-              alignItems: 'center',
-            }}
-          >
-            {showImages()}
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            style={{ display: 'flex', justifyContent: 'center' }}
-          >
-            <Button onClick={handleSubmit} variant='contained' fullWidth>
-              Submit
-            </Button>
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            style={{ display: 'flex', justifyContent: 'center' }}
-          >
-            <Button onClick={handleReset} variant='contained' fullWidth>
+            <Button type="button" variant="outline" onClick={handleReset} disabled={submitting}>
+              <RotateCcw className="h-4 w-4" />
               Reset
             </Button>
-          </Grid>
-        </Grid>
-      </div>
+          </div>
+        </form>
+      </Card>
     </div>
   );
 }
