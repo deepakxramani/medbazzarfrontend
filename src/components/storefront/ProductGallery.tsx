@@ -1,14 +1,24 @@
-import { useState } from 'react';
-import { ChevronUp, ChevronDown } from 'lucide-react';
-import { cn, getImageList } from '@/lib/utils';
-import { SafeImage } from '@/components/common/SafeImage';
-import type { ProductDetail } from '@/types';
+import { useEffect, useMemo, useState } from "react";
+import { ChevronUp, ChevronDown } from "lucide-react";
+import { cn, getImageList, getImageUrl } from "@/lib/utils";
+import { SafeImage } from "@/components/common/SafeImage";
+import type { ProductDetail } from "@/types";
 
 export function ProductGallery({ product }: { product: ProductDetail }) {
-  const images = getImageList(product.multi_picture, product.picture);
+  const images = useMemo(() => {
+    const mainImage = getImageUrl(product.product_picture);
+    const galleryImages = getImageList(product.multi_picture, product.picture);
+    if (!mainImage) return galleryImages;
+    return [mainImage, ...galleryImages.filter((src) => src !== mainImage)];
+  }, [product.product_picture, product.multi_picture, product.picture]);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  const safeIndex = images.length > 0 ? Math.min(selectedIndex, images.length - 1) : 0;
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [product.productdetailid]);
+
+  const safeIndex =
+    images.length > 0 ? Math.min(selectedIndex, images.length - 1) : 0;
   const currentSrc = images[safeIndex];
 
   const move = (delta: number) => {
@@ -38,10 +48,10 @@ export function ProductGallery({ product }: { product: ProductDetail }) {
                 onClick={() => setSelectedIndex(idx)}
                 aria-label={`View image ${idx + 1}`}
                 className={cn(
-                  'h-16 w-16 shrink-0 rounded-xl border-2 bg-slate-50 p-1.5 overflow-hidden transition-all',
+                  "h-16 w-16 shrink-0 rounded-xl border-2 bg-slate-50 p-1.5 overflow-hidden transition-all",
                   idx === safeIndex
-                    ? 'border-primary ring-2 ring-primary/15'
-                    : 'border-border hover:border-slate-300',
+                    ? "border-primary ring-2 ring-primary/15"
+                    : "border-border hover:border-slate-300",
                 )}
               >
                 <SafeImage

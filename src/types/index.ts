@@ -76,6 +76,7 @@ export interface ProductDetail {
   offerprice: number | string;
   offertype?: string;
   picture: string;
+  product_picture?: string;
   multi_picture?: string;
 }
 
@@ -112,11 +113,11 @@ export interface AdminUser {
 }
 
 export type SortOption =
-  | 'relevance'
-  | 'price_asc'
-  | 'price_desc'
-  | 'discount_desc'
-  | 'name_asc';
+  | "relevance"
+  | "price_asc"
+  | "price_desc"
+  | "discount_desc"
+  | "name_asc";
 
 export interface FilterState {
   search: string;

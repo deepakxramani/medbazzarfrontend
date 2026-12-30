@@ -1,8 +1,8 @@
-import { useNavigate } from 'react-router-dom';
-import { Heart, Clock, Zap } from 'lucide-react';
-import toast from 'react-hot-toast';
-import { useCart } from '@/context/CartContext';
-import { useWishlist } from '@/context/WishlistContext';
+import { useNavigate } from "react-router-dom";
+import { Heart, Clock, Zap } from "lucide-react";
+import toast from "react-hot-toast";
+import { useCart } from "@/context/CartContext";
+import { useWishlist } from "@/context/WishlistContext";
 import {
   cn,
   formatCurrency,
@@ -10,18 +10,22 @@ import {
   getDiscountPercent,
   getEffectivePrice,
   getImageUrl,
-} from '@/lib/utils';
-import type { ProductDetail } from '@/types';
-import { SafeImage } from '@/components/common/SafeImage';
-import { QuantityStepper } from './QuantityStepper';
+} from "@/lib/utils";
+import type { ProductDetail } from "@/types";
+import { SafeImage } from "@/components/common/SafeImage";
+import { QuantityStepper } from "./QuantityStepper";
 
 interface ProductCardProps {
   product: ProductDetail;
-  layout?: 'grid' | 'list';
+  layout?: "grid" | "list";
   className?: string;
 }
 
-export function ProductCard({ product, layout = 'grid', className }: ProductCardProps) {
+export function ProductCard({
+  product,
+  layout = "grid",
+  className,
+}: ProductCardProps) {
   const navigate = useNavigate();
   const { getItemQty, setItemQty } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
@@ -31,7 +35,9 @@ export function ProductCard({ product, layout = 'grid', className }: ProductCard
   const effectivePrice = getEffectivePrice(product);
   const discountPercent = getDiscountPercent(product);
   const weightText = formatWeight(product.weight, product.weighttype);
-  const title = [product.productname, product.productsubname].filter(Boolean).join(' — ');
+  const title = [product.productname, product.productsubname]
+    .filter(Boolean)
+    .join(" — ");
 
   const openDetails = () => {
     navigate(
@@ -44,24 +50,24 @@ export function ProductCard({ product, layout = 'grid', className }: ProductCard
     const prev = qty;
     setItemQty(product, nextQty);
     if (prev === 0 && nextQty > 0) {
-      toast.success('Added to cart');
+      toast.success("Added to cart");
     } else if (nextQty === 0) {
-      toast.success('Removed from cart');
+      toast.success("Removed from cart");
     }
   };
 
   const handleWishlist = (e: React.MouseEvent) => {
     e.stopPropagation();
     const added = toggleWishlist(product);
-    toast.success(added ? 'Saved to wishlist' : 'Removed from wishlist');
+    toast.success(added ? "Saved to wishlist" : "Removed from wishlist");
   };
 
-  if (layout === 'list') {
+  if (layout === "list") {
     return (
       <article
         onClick={openDetails}
         className={cn(
-          'group flex flex-col sm:flex-row gap-4 rounded-2xl border border-border bg-white p-4 shadow-[var(--shadow-card)] transition-all duration-200 hover:shadow-[var(--shadow-card-hover)] hover:border-emerald-200 cursor-pointer',
+          "group flex flex-col sm:flex-row gap-4 rounded-2xl border border-border bg-white p-4 shadow-[var(--shadow-card)] transition-all duration-200 hover:shadow-[var(--shadow-card-hover)] hover:border-emerald-200 cursor-pointer",
           className,
         )}
       >
@@ -72,7 +78,7 @@ export function ProductCard({ product, layout = 'grid', className }: ProductCard
             </span>
           )}
           <SafeImage
-            src={getImageUrl(product.picture)}
+            src={getImageUrl(product.product_picture || product.picture)}
             alt={title}
             className="object-contain transition-transform duration-300 group-hover:scale-105"
           />
@@ -91,24 +97,33 @@ export function ProductCard({ product, layout = 'grid', className }: ProductCard
                   {title}
                 </h3>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  {[weightText, product.type, product.packaging].filter(Boolean).join(' • ')}
+                  {[weightText, product.type, product.packaging]
+                    .filter(Boolean)
+                    .join(" • ")}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleWishlist}
-                aria-label={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+                aria-label={
+                  wishlisted ? "Remove from wishlist" : "Save to wishlist"
+                }
                 className={cn(
-                  'shrink-0 rounded-full p-2 transition-colors hover:bg-slate-100',
-                  wishlisted ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500',
+                  "shrink-0 rounded-full p-2 transition-colors hover:bg-slate-100",
+                  wishlisted
+                    ? "text-rose-500"
+                    : "text-slate-400 hover:text-rose-500",
                 )}
               >
-                <Heart className={cn('h-4 w-4', wishlisted && 'fill-current')} />
+                <Heart
+                  className={cn("h-4 w-4", wishlisted && "fill-current")}
+                />
               </button>
             </div>
             <div className="mt-2 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
               <Clock className="h-3.5 w-3.5 text-emerald-600" />
-              Delivery in <span className="font-semibold text-foreground">1–3 days</span>
+              Delivery in{" "}
+              <span className="font-semibold text-foreground">1–3 days</span>
             </div>
           </div>
 
@@ -124,13 +139,18 @@ export function ProductCard({ product, layout = 'grid', className }: ProductCard
               )}
             </div>
             <div className="flex items-center gap-2">
-              <QuantityStepper qty={qty} onChange={handleQtyChange} size="sm" addLabel="Add to Cart" />
+              <QuantityStepper
+                qty={qty}
+                onChange={handleQtyChange}
+                size="sm"
+                addLabel="Add to Cart"
+              />
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   if (qty === 0) setItemQty(product, 1);
-                  navigate('/productcart');
+                  navigate("/productcart");
                 }}
                 className="inline-flex h-8 items-center gap-1 rounded-lg border border-primary bg-primary-soft px-3 text-xs font-semibold text-primary hover:bg-emerald-100 transition-colors"
               >
@@ -148,7 +168,7 @@ export function ProductCard({ product, layout = 'grid', className }: ProductCard
     <article
       onClick={openDetails}
       className={cn(
-        'group flex h-full flex-col rounded-2xl border border-border bg-white shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)] hover:border-emerald-200 cursor-pointer overflow-hidden',
+        "group flex h-full flex-col rounded-2xl border border-border bg-white shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)] hover:border-emerald-200 cursor-pointer overflow-hidden",
         className,
       )}
     >
@@ -162,17 +182,17 @@ export function ProductCard({ product, layout = 'grid', className }: ProductCard
         <button
           type="button"
           onClick={handleWishlist}
-          aria-label={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+          aria-label={wishlisted ? "Remove from wishlist" : "Save to wishlist"}
           className={cn(
-            'absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur transition-all hover:scale-105',
-            wishlisted ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500',
+            "absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur transition-all hover:scale-105",
+            wishlisted ? "text-rose-500" : "text-slate-400 hover:text-rose-500",
           )}
         >
-          <Heart className={cn('h-4 w-4', wishlisted && 'fill-current')} />
+          <Heart className={cn("h-4 w-4", wishlisted && "fill-current")} />
         </button>
 
         <SafeImage
-          src={getImageUrl(product.picture)}
+          src={getImageUrl(product.product_picture || product.picture)}
           alt={title}
           className="object-contain transition-transform duration-300 group-hover:scale-105"
         />
@@ -189,7 +209,9 @@ export function ProductCard({ product, layout = 'grid', className }: ProductCard
           {title}
         </h3>
         {weightText && (
-          <p className="mt-0.5 text-xs text-muted-foreground truncate">{weightText}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground truncate">
+            {weightText}
+          </p>
         )}
 
         <div className="mt-auto pt-3">
@@ -210,13 +232,18 @@ export function ProductCard({ product, layout = 'grid', className }: ProductCard
           </div>
 
           <div className="mt-3 flex items-center gap-2">
-            <QuantityStepper qty={qty} onChange={handleQtyChange} size="sm" className="flex-1" />
+            <QuantityStepper
+              qty={qty}
+              onChange={handleQtyChange}
+              size="sm"
+              className="flex-1"
+            />
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 if (qty === 0) setItemQty(product, 1);
-                navigate('/productcart');
+                navigate("/productcart");
               }}
               aria-label={`Buy ${title} now`}
               className="inline-flex h-8 items-center justify-center rounded-lg border border-primary bg-primary-soft px-2.5 text-xs font-semibold text-primary hover:bg-emerald-100 transition-colors"

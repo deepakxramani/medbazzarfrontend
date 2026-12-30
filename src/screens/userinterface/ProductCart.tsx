@@ -232,7 +232,7 @@ export default function ProductCart() {
                         className="h-20 w-20 sm:h-24 sm:w-24 shrink-0 rounded-xl bg-slate-50 border border-border p-2 overflow-hidden"
                       >
                         <SafeImage
-                          src={getImageUrl(item.picture)}
+                          src={getImageUrl(item.product_picture || item.picture)}
                           alt={item.productname}
                           className="object-contain"
                         />

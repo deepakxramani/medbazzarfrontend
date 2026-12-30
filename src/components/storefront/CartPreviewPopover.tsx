@@ -54,7 +54,7 @@ export function CartPreviewPopover() {
                 <div key={item.productdetailid} className="flex items-center gap-3 px-4 py-3">
                   <div className="h-12 w-12 shrink-0 rounded-lg bg-slate-50 p-1 border border-border">
                     <SafeImage
-                      src={getImageUrl(item.picture)}
+                      src={getImageUrl(item.product_picture || item.picture)}
                       alt={item.productname}
                       className="object-contain"
                     />
