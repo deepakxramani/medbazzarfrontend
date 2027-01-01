@@ -13,9 +13,10 @@ import type { AdminUser, UserProfile } from '@/types';
 
 interface AuthContextValue {
   user: UserProfile | null;
+  token: string | null;
   displayName: string;
   isUserAuthenticated: boolean;
-  loginUser: (userData: UserProfile) => void;
+  loginUser: (userData: UserProfile, jwtToken?: string) => void;
   updateUser: (partial: Partial<UserProfile>) => void;
   logoutUser: () => void;
 
@@ -29,15 +30,22 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 function loadInitialUser(): UserProfile | null {
   const current = safeJsonParse<UserProfile | null>(STORAGE_KEYS.USER, null);
-  if (current && (current.mobileno || current.username)) return current;
+  if (current && (current.mobileno || current.emailid || current.username)) return current;
 
-  // One-time migration from legacy { [mobileno]: userData } format
   const legacy = safeJsonParse<Record<string, UserProfile>>(STORAGE_KEYS.LEGACY_USER, {});
   const first = Object.values(legacy)[0];
-  if (first && (first.mobileno || first.username)) {
+  if (first && (first.mobileno || first.emailid || first.username)) {
     return first;
   }
   return null;
+}
+
+function loadInitialToken(): string | null {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.TOKEN) || null;
+  } catch {
+    return null;
+  }
 }
 
 function loadInitialAdmin(): AdminUser | null {
@@ -51,6 +59,7 @@ function loadInitialAdmin(): AdminUser | null {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(loadInitialUser);
+  const [token, setToken] = useState<string | null>(loadInitialToken);
   const [admin, setAdmin] = useState<AdminUser | null>(loadInitialAdmin);
 
   useEffect(() => {
@@ -68,6 +77,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
+      if (token) {
+        localStorage.setItem(STORAGE_KEYS.TOKEN, token);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.TOKEN);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [token]);
+
+  useEffect(() => {
+    try {
       if (admin) {
         localStorage.setItem(STORAGE_KEYS.ADMIN, JSON.stringify(admin));
       } else {
@@ -79,8 +100,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [admin]);
 
-  const loginUser = useCallback((userData: UserProfile) => {
+  const loginUser = useCallback((userData: UserProfile, jwtToken?: string) => {
     setUser(userData);
+    if (jwtToken) setToken(jwtToken);
   }, []);
 
   const updateUser = useCallback((partial: Partial<UserProfile>) => {
@@ -89,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logoutUser = useCallback(() => {
     setUser(null);
+    setToken(null);
   }, []);
 
   const loginAdmin = useCallback((adminData: AdminUser) => {
@@ -108,8 +131,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
+      token,
       displayName,
-      isUserAuthenticated: Boolean(user?.mobileno),
+      isUserAuthenticated: Boolean(user && (user.emailid || user.mobileno)),
       loginUser,
       updateUser,
       logoutUser,
@@ -118,7 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loginAdmin,
       logoutAdmin,
     }),
-    [user, displayName, loginUser, updateUser, logoutUser, admin, loginAdmin, logoutAdmin],
+    [user, token, displayName, loginUser, updateUser, logoutUser, admin, loginAdmin, logoutAdmin],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

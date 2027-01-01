@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import OtpInput from 'react-otp-input';
-import { ShieldCheck, ArrowLeft, Loader2, Phone, Info } from 'lucide-react';
+import { ShieldCheck, ArrowLeft, Loader2, Mail, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import loginImg from '@/assets/login-img.png';
-import { postData } from '@/services/api';
+import { serverURL } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { isValidEmail, isValidPhone } from '@/lib/utils';
@@ -15,7 +15,32 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 
-type Step = 'phone' | 'verify' | 'register';
+type Step = 'email' | 'verify';
+
+const RESEND_COOLDOWN = 30;
+
+interface AuthApiResponse {
+  status?: boolean;
+  isNewUser?: boolean;
+  token?: string;
+  user?: UserProfile;
+  message?: string;
+}
+
+async function postAuth(path: string, body: unknown): Promise<{ ok: boolean; status: number; data: AuthApiResponse }> {
+  const res = await fetch(`${serverURL}/auth/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  let data: AuthApiResponse = {};
+  try {
+    data = (await res.json()) as AuthApiResponse;
+  } catch {
+    data = { status: false, message: 'Unexpected server response.' };
+  }
+  return { ok: res.ok, status: res.status, data };
+}
 
 export default function LoginScreen() {
   useDocumentTitle('Sign In');
@@ -24,104 +49,99 @@ export default function LoginScreen() {
   const { loginUser } = useAuth();
   const redirectTo = (location.state as { from?: string } | null)?.from || '/';
 
-  const [step, setStep] = useState<Step>('phone');
+  const [step, setStep] = useState<Step>('email');
+  const [email, setEmail] = useState('');
+  const [isNewUser, setIsNewUser] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [username, setUsername] = useState('');
   const [mobileno, setMobileno] = useState('');
-  const [generatedOtp, setGeneratedOtp] = useState('');
-  const [enteredOtp, setEnteredOtp] = useState('');
-  const [existingUser, setExistingUser] = useState<UserProfile | null>(null);
 
-  // Registration fields
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [emailid, setEmailid] = useState('');
-
+  const [cooldown, setCooldown] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const issueDemoOtp = () => {
-    const code = String(Math.floor(1000 + Math.random() * 9000));
-    setGeneratedOtp(code);
-    setEnteredOtp('');
-    toast(`Demo OTP: ${code}`, { icon: '🔐', duration: 8000 });
+  // Resend countdown timer
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
+
+  const sendOtp = async () => {
+    setError(null);
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !isValidEmail(cleanEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { ok, data } = await postAuth('send-otp', { email: cleanEmail });
+      if (!ok || !data.status) {
+        setError(data.message || 'Could not send OTP. Please try again.');
+        return;
+      }
+      setIsNewUser(Boolean(data.isNewUser));
+      setOtp('');
+      setStep('verify');
+      setCooldown(RESEND_COOLDOWN);
+      toast.success('Verification code sent to your email!');
+    } catch {
+      setError('Unable to reach server. Please check your connection.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleRequestOtp = async (e: FormEvent) => {
     e.preventDefault();
+    await sendOtp();
+  };
+
+  const handleVerifyOtp = async (e: FormEvent) => {
+    e.preventDefault();
     setError(null);
-    if (!isValidPhone(mobileno)) {
-      setError('Please enter a valid 10-digit Indian mobile number.');
+
+    if (isNewUser) {
+      if (!username.trim()) {
+        setError('Please enter your full name.');
+        return;
+      }
+      if (!isValidPhone(mobileno)) {
+        setError('Please enter a valid 10-digit mobile number.');
+        return;
+      }
+    }
+    if (!/^\d{6}$/.test(otp)) {
+      setError('Enter the 6-digit verification code from your email.');
       return;
     }
 
     setLoading(true);
-    const res = await postData<UserProfile>('users/check_userdata', { mobileno: mobileno.trim() });
-    setLoading(false);
+    try {
+      const { ok, data } = await postAuth('verify-otp', {
+        email: email.trim().toLowerCase(),
+        otp,
+        ...(isNewUser ? { username: username.trim(), mobileno: mobileno.trim() } : {}),
+      });
 
-    if (!res.ok) {
-      setError(res.error || 'Could not reach server. Please try again.');
-      return;
-    }
+      if (!ok || !data.status || !data.user) {
+        setError(data.message || 'Verification failed. Please try again.');
+        return;
+      }
 
-    issueDemoOtp();
-    if (res.status && res.data && !Array.isArray(res.data)) {
-      setExistingUser(res.data);
-      setStep('verify');
-    } else {
-      setExistingUser(null);
-      setStep('register');
-    }
-  };
-
-  const handleVerifyOtp = (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    if (enteredOtp.length !== 4) {
-      setError('Enter the 4-digit OTP.');
-      return;
-    }
-    if (enteredOtp !== generatedOtp) {
-      setError('Incorrect OTP. Please try again.');
-      return;
-    }
-    if (existingUser) {
-      loginUser({ ...existingUser, mobileno: existingUser.mobileno || mobileno });
-      toast.success(`Welcome back${existingUser.username ? `, ${existingUser.username.split(' ')[0]}` : ''}!`);
+      loginUser(data.user, data.token);
+      toast.success(
+        isNewUser
+          ? 'Account created! Welcome to MedBazzar.'
+          : `Welcome back${data.user.username ? `, ${data.user.username.split(' ')[0]}` : ''}!`,
+      );
       navigate(redirectTo, { replace: true });
-    }
-  };
-
-  const handleRegister = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    if (!firstName.trim()) {
-      setError('First name is required.');
-      return;
-    }
-    if (!isValidEmail(emailid)) {
-      setError('Please enter a valid email address.');
-      return;
-    }
-    if (enteredOtp !== generatedOtp) {
-      setError('Incorrect OTP. Please try again.');
-      return;
-    }
-
-    const payload: UserProfile = {
-      mobileno: mobileno.trim(),
-      emailid: emailid.trim(),
-      username: [firstName.trim(), lastName.trim()].filter(Boolean).join(' '),
-    };
-
-    setLoading(true);
-    const res = await postData('users/submit_user', payload);
-    setLoading(false);
-
-    if (res.ok && res.status) {
-      loginUser(payload);
-      toast.success('Account created! Welcome to MedBazzar.');
-      navigate(redirectTo, { replace: true });
-    } else {
-      setError(res.message || 'Registration failed. Please try again.');
+    } catch {
+      setError('Unable to reach server. Please check your connection.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -137,201 +157,137 @@ export default function LoginScreen() {
               className="w-full max-w-sm rounded-2xl object-contain"
             />
             <div className="mt-6 text-center space-y-1.5">
-              <h2 className="text-xl font-bold">Healthcare made effortless</h2>
+              <h2 className="text-xl font-bold">Secure, passwordless sign in</h2>
               <p className="text-sm text-emerald-100">
-                Manage addresses, reorder essentials, and track savings securely.
+                Get a one-time 6-digit code in your inbox — verified on the server and backed by JWT auth.
               </p>
             </div>
           </div>
 
           {/* Auth Card */}
           <Card className="p-6 sm:p-8 shadow-lg">
-            {step === 'phone' && (
+            {step === 'email' ? (
               <form onSubmit={handleRequestOtp} className="space-y-5">
                 <div className="space-y-1.5">
                   <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-soft text-primary mb-1">
-                    <Phone className="h-5 w-5" />
+                    <Mail className="h-5 w-5" />
                   </div>
                   <h1 className="text-2xl font-extrabold text-foreground">Sign in to MedBazzar</h1>
                   <p className="text-sm text-muted-foreground">
-                    Access your addresses, saved wishlist, and faster checkout.
+                    Enter your email and we&apos;ll send a 6-digit verification code.
                   </p>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="login-phone">Mobile Number</Label>
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-10 items-center rounded-lg border border-input bg-slate-50 px-3 text-sm font-semibold text-foreground">
-                      +91
-                    </span>
-                    <Input
-                      id="login-phone"
-                      type="tel"
-                      inputMode="numeric"
-                      maxLength={10}
-                      autoFocus
-                      placeholder="Enter 10-digit number"
-                      value={mobileno}
-                      error={Boolean(error)}
-                      onChange={(e) => {
-                        setMobileno(e.target.value.replace(/\D/g, '').slice(0, 10));
-                        setError(null);
-                      }}
-                    />
-                  </div>
+                  <Label htmlFor="login-email">Email Address</Label>
+                  <Input
+                    id="login-email"
+                    type="email"
+                    autoComplete="email"
+                    autoFocus
+                    placeholder="you@example.com"
+                    value={email}
+                    error={Boolean(error)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setError(null);
+                    }}
+                  />
                   {error && <p className="text-xs font-medium text-destructive">{error}</p>}
                 </div>
 
                 <Button type="submit" size="lg" className="w-full" disabled={loading}>
                   {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Get OTP
+                  Send OTP
                 </Button>
 
                 <p className="text-xs text-center text-muted-foreground leading-relaxed">
-                  By continuing, you agree to MedBazzar&apos;s Terms of Service &amp; Privacy Policy.
+                  New here? We&apos;ll automatically create your account after verifying your email.
                 </p>
               </form>
-            )}
-
-            {step === 'verify' && (
-              <form onSubmit={handleVerifyOtp} className="space-y-5">
+            ) : (
+              <form onSubmit={handleVerifyOtp} className="space-y-4">
                 <button
                   type="button"
                   onClick={() => {
-                    setStep('phone');
+                    setStep('email');
                     setError(null);
+                    setOtp('');
                   }}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  Change number
+                  Change email
                 </button>
 
                 <div className="space-y-1">
-                  <h1 className="text-2xl font-extrabold text-foreground">Verify OTP</h1>
+                  <h1 className="text-2xl font-extrabold text-foreground">
+                    {isNewUser ? 'Complete your account' : 'Check your inbox'}
+                  </h1>
                   <p className="text-sm text-muted-foreground">
-                    Enter the 4-digit code sent to <strong className="text-foreground">+91 {mobileno}</strong>
+                    We sent a 6-digit code to{' '}
+                    <strong className="text-foreground">{email.trim().toLowerCase()}</strong>
                   </p>
                 </div>
 
-                <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
-                  <Info className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
-                  <span>
-                    Demo mode OTP (client-generated): <strong>{generatedOtp}</strong>. Backend SMS verification should replace this in production.
-                  </span>
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-primary-soft px-3 py-2 text-xs font-medium text-primary">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>Code expires in 5 minutes (also check spam/promotions folder).</span>
                 </div>
 
-                <div className="flex justify-center py-2">
-                  <OtpInput
-                    value={enteredOtp}
-                    onChange={(val) => {
-                      setEnteredOtp(val);
-                      setError(null);
-                    }}
-                    numInputs={4}
-                    inputType="tel"
-                    renderSeparator={<span className="mx-1.5 text-muted-foreground">–</span>}
-                    renderInput={(props) => (
-                      <input
-                        {...props}
-                        className="!w-12 !h-12 rounded-xl border border-input bg-white text-center text-lg font-bold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                {isNewUser && (
+                  <div className="space-y-3 pt-1">
+                    <div className="space-y-1">
+                      <Label htmlFor="reg-name">Full Name *</Label>
+                      <Input
+                        id="reg-name"
+                        placeholder="e.g. Deepak Ramani"
+                        value={username}
+                        onChange={(e) => {
+                          setUsername(e.target.value);
+                          setError(null);
+                        }}
                       />
-                    )}
-                  />
-                </div>
-
-                {error && <p className="text-xs font-medium text-center text-destructive">{error}</p>}
-
-                <Button type="submit" size="lg" className="w-full">
-                  Verify &amp; Sign In
-                </Button>
-
-                <button
-                  type="button"
-                  onClick={issueDemoOtp}
-                  className="w-full text-center text-xs font-semibold text-primary hover:underline"
-                >
-                  Resend OTP
-                </button>
-              </form>
-            )}
-
-            {step === 'register' && (
-              <form onSubmit={handleRegister} className="space-y-4">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep('phone');
-                    setError(null);
-                  }}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  Change number
-                </button>
-
-                <div className="space-y-1">
-                  <h1 className="text-2xl font-extrabold text-foreground">Create your account</h1>
-                  <p className="text-sm text-muted-foreground">
-                    New to MedBazzar with <strong className="text-foreground">+91 {mobileno}</strong>
-                  </p>
-                </div>
-
-                <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
-                  <Info className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
-                  <span>
-                    Demo mode OTP: <strong>{generatedOtp}</strong>
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label htmlFor="reg-first">First Name *</Label>
-                    <Input
-                      id="reg-first"
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      placeholder="First name"
-                    />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="reg-phone">Mobile Number *</Label>
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-10 items-center rounded-lg border border-input bg-slate-50 px-3 text-sm font-semibold text-foreground">
+                          +91
+                        </span>
+                        <Input
+                          id="reg-phone"
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={10}
+                          placeholder="10-digit number"
+                          value={mobileno}
+                          onChange={(e) => {
+                            setMobileno(e.target.value.replace(/\D/g, '').slice(0, 10));
+                            setError(null);
+                          }}
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="reg-last">Last Name</Label>
-                    <Input
-                      id="reg-last"
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      placeholder="Optional"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="reg-email">Email Address</Label>
-                  <Input
-                    id="reg-email"
-                    type="email"
-                    value={emailid}
-                    onChange={(e) => setEmailid(e.target.value)}
-                    placeholder="you@example.com (optional)"
-                  />
-                </div>
+                )}
 
                 <div className="space-y-2 pt-1">
-                  <Label className="block text-center">Enter 4-digit OTP</Label>
+                  <Label className="block text-center">Enter 6-digit OTP</Label>
                   <div className="flex justify-center">
                     <OtpInput
-                      value={enteredOtp}
+                      value={otp}
                       onChange={(val) => {
-                        setEnteredOtp(val);
+                        setOtp(val.replace(/\D/g, ''));
                         setError(null);
                       }}
-                      numInputs={4}
+                      numInputs={6}
                       inputType="tel"
-                      renderSeparator={<span className="mx-1.5 text-muted-foreground">–</span>}
+                      renderSeparator={<span className="mx-1 text-muted-foreground" />}
                       renderInput={(props) => (
                         <input
                           {...props}
-                          className="!w-11 !h-11 rounded-xl border border-input bg-white text-center text-base font-bold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                          className="!w-10 !h-12 sm:!w-11 rounded-xl border border-input bg-white text-center text-lg font-bold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                         />
                       )}
                     />
@@ -342,14 +298,23 @@ export default function LoginScreen() {
 
                 <Button type="submit" size="lg" className="w-full" disabled={loading}>
                   {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Create Account
+                  {isNewUser ? 'Verify & Create Account' : 'Verify & Sign In'}
                 </Button>
+
+                <button
+                  type="button"
+                  disabled={cooldown > 0 || loading}
+                  onClick={sendOtp}
+                  className="w-full text-center text-xs font-semibold text-primary hover:underline disabled:text-muted-foreground disabled:no-underline"
+                >
+                  {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend OTP'}
+                </button>
               </form>
             )}
 
             <div className="mt-6 pt-4 border-t border-border flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
               <ShieldCheck className="h-4 w-4 text-primary" />
-              Your personal data is safe with us
+              Server-verified OTP • Encrypted JWT session
             </div>
           </Card>
         </div>

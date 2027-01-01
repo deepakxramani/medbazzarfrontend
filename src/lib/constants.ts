@@ -1,5 +1,6 @@
 export const STORAGE_KEYS = {
   USER: 'medbazzar_user',
+  TOKEN: 'medbazzar_token',
   ADMIN: 'medbazzar_admin',
   CART: 'medbazzar_cart',
   WISHLIST: 'medbazzar_wishlist',

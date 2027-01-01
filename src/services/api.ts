@@ -1,6 +1,7 @@
 import axios, { AxiosError } from 'axios';
 import type { ApiResponse } from '@/types';
 import { serverURL } from '@/lib/utils';
+import { STORAGE_KEYS } from '@/lib/constants';
 
 const apiClient = axios.create({
   baseURL: serverURL || undefined,
@@ -8,6 +9,19 @@ const apiClient = axios.create({
   headers: {
     Accept: 'application/json',
   },
+});
+
+// Automatically attach JWT token to outgoing requests when signed in
+apiClient.interceptors.request.use((config) => {
+  try {
+    const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return config;
 });
 
 // Deduplicate identical in-flight GET requests (prevents duplicate calls from
