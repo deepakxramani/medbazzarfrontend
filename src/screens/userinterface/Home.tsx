@@ -9,7 +9,7 @@ import {
   AlertCircle,
   RefreshCw,
 } from "lucide-react";
-import { getData, postData } from "@/services/api";
+import { getData } from "@/services/api";
 import { useAsync } from "@/hooks/useAsync";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import type { Banner, Brand, Category, Concern, ProductDetail } from "@/types";
@@ -90,7 +90,7 @@ export default function Home() {
   const navigate = useNavigate();
 
   const banners = useAsync<Banner[]>(
-    () => postData("userinterface/show_all_banners", { bannertype: "General" }),
+    () => getData("userinterface/show_all_banners?bannertype=General"),
     [],
   );
   const brands = useAsync<Brand[]>(
@@ -103,9 +103,9 @@ export default function Home() {
   );
   const deals = useAsync<ProductDetail[]>(
     () =>
-      postData("userinterface/display_all_product_details_by_offer", {
-        offertype: "deal of the day!",
-      }),
+      getData(
+        `userinterface/display_all_product_details_by_offer?offertype=${encodeURIComponent("deal of the day!")}`,
+      ),
     [],
   );
   const concerns = useAsync<Concern[]>(
