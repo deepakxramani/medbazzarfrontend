@@ -22,7 +22,7 @@ import { Separator } from '@/components/ui/separator';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import logo from '@/assets/logo.png';
+import logo from '@/assets/medbazzar-logo.png';
 
 interface OrderSummaryProps {
   user: UserProfile | null;

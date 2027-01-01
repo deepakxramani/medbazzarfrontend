@@ -13,7 +13,7 @@ import {
   Phone,
   X,
 } from "lucide-react";
-import logo from "@/assets/MedBazzarNewLogo1.png";
+import logo from "@/assets/medbazzar-logo.png";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
@@ -119,7 +119,7 @@ export function Header() {
           <img
             src={logo}
             alt={STORE_INFO.name}
-            className="h-9 sm:h-10 w-auto object-contain"
+            className="h-8 sm:h-9 w-auto max-w-[175px] sm:max-w-none object-contain"
           />
         </Link>
 

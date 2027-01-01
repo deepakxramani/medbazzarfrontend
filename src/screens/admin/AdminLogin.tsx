@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { isValidEmail } from '@/lib/utils';
 import type { AdminUser } from '@/types';
-import logo from '@/assets/MedBazzarNewLogo1.png';
+import logo from '@/assets/medbazzar-logo.png';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -60,7 +60,7 @@ export default function AdminLogin() {
       <div className="w-full max-w-md space-y-5">
         <div className="text-center">
           <Link to="/" className="inline-flex flex-col items-center gap-2">
-            <img src={logo} alt="MedBazzar" className="h-11 w-auto object-contain" />
+            <img src={logo} alt="MedBazzar" className="h-12 w-auto object-contain" />
           </Link>
         </div>
 

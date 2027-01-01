@@ -16,7 +16,7 @@ import {
 import toast from 'react-hot-toast';
 import { useAuth } from '@/context/AuthContext';
 import { cn, getImageUrl } from '@/lib/utils';
-import logo from '@/assets/MedBazzarNewLogo1.png';
+import logo from '@/assets/medbazzar-logo.png';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -46,8 +46,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col bg-white">
       {/* Brand */}
-      <div className="flex h-16 items-center gap-2 border-b border-border px-5">
-        <img src={logo} alt="MedBazzar" className="h-8 w-auto object-contain" />
+      <div className="flex h-16 items-center justify-between gap-2 border-b border-border px-4">
+        <img src={logo} alt="MedBazzar" className="h-7 w-auto min-w-0 max-w-[168px] object-contain" />
         <span className="rounded-md bg-primary-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
           Admin
         </span>
@@ -147,7 +147,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             >
               <Menu className="h-5 w-5" />
             </Button>
-            <img src={logo} alt="MedBazzar" className="h-7 w-auto" />
+            <img src={logo} alt="MedBazzar" className="h-7 w-auto max-w-[165px] object-contain" />
           </div>
           <span className="rounded-md bg-primary-soft px-2 py-0.5 text-[10px] font-bold uppercase text-primary">
             Admin

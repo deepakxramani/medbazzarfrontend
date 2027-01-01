@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Mail, Phone, ShieldCheck, Truck, Clock, RotateCcw } from 'lucide-react';
 import appstore from '@/assets/appstore.png';
 import gplay from '@/assets/gplay.png';
-import logo from '@/assets/MedBazzarNewLogo1.png';
+import logo from '@/assets/medbazzar-logo.png';
 import { STORE_INFO } from '@/lib/constants';
 
 const TRUST_ITEMS = [
@@ -38,7 +38,7 @@ export function Footer() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
         <div className="space-y-4">
           <Link to="/" className="inline-flex items-center rounded-lg bg-white px-2.5 py-1.5">
-            <img src={logo} alt={STORE_INFO.name} className="h-7 w-auto object-contain" />
+            <img src={logo} alt={STORE_INFO.name} className="h-8 w-auto object-contain" />
           </Link>
           <p className="text-sm text-slate-400 leading-relaxed">{STORE_INFO.tagline}</p>
           <div className="flex items-center gap-2 pt-1">
