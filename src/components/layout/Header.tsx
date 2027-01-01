@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useState, type FormEvent } from "react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import {
   Search,
   ShoppingCart,
@@ -12,15 +12,15 @@ import {
   LayoutGrid,
   Phone,
   X,
-} from 'lucide-react';
-import logo from '@/assets/MedBazzarNewLogo1.png';
-import { useAuth } from '@/context/AuthContext';
-import { useCart } from '@/context/CartContext';
-import { useWishlist } from '@/context/WishlistContext';
-import { getImageUrl } from '@/lib/utils';
-import { STORE_INFO } from '@/lib/constants';
-import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+} from "lucide-react";
+import logo from "@/assets/MedBazzarNewLogo1.png";
+import { useAuth } from "@/context/AuthContext";
+import { useCart } from "@/context/CartContext";
+import { useWishlist } from "@/context/WishlistContext";
+import { getImageUrl } from "@/lib/utils";
+import { STORE_INFO } from "@/lib/constants";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,10 +28,15 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { CartPreviewPopover } from '@/components/storefront/CartPreviewPopover';
-import toast from 'react-hot-toast';
+} from "@/components/ui/dropdown-menu";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { CartPreviewPopover } from "@/components/storefront/CartPreviewPopover";
+import toast from "react-hot-toast";
 
 export function Header() {
   const navigate = useNavigate();
@@ -40,7 +45,7 @@ export function Header() {
   const { itemCount } = useCart();
   const { count: wishlistCount } = useWishlist();
 
-  const initialQuery = new URLSearchParams(location.search).get('q') || '';
+  const initialQuery = new URLSearchParams(location.search).get("q") || "";
   const [searchTerm, setSearchTerm] = useState(initialQuery);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -48,19 +53,21 @@ export function Header() {
     e.preventDefault();
     const q = searchTerm.trim();
     const params = new URLSearchParams();
-    if (q) params.set('q', q);
-    navigate(`/filterpage${params.toString() ? `?${params.toString()}` : ''}`);
+    if (q) params.set("q", q);
+    navigate(`/filterpage${params.toString() ? `?${params.toString()}` : ""}`);
     setMobileOpen(false);
   };
 
   const handleLogout = () => {
     logoutUser();
-    toast.success('Signed out successfully');
+    toast.success("Signed out successfully");
     setMobileOpen(false);
-    navigate('/');
+    navigate("/");
   };
 
-  const userInitial = (displayName || user?.username || 'U').charAt(0).toUpperCase();
+  const userInitial = (displayName || user?.username || "U")
+    .charAt(0)
+    .toUpperCase();
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
@@ -77,14 +84,17 @@ export function Header() {
           </div>
           <div className="flex items-center gap-4">
             <a
-              href={`tel:${STORE_INFO.phone.replace(/\s+/g, '')}`}
+              href={`tel:${STORE_INFO.phone.replace(/\s+/g, "")}`}
               className="inline-flex items-center gap-1 hover:text-emerald-200 transition-colors"
             >
               <Phone className="h-3 w-3" />
               {STORE_INFO.phone}
             </a>
             <span className="text-emerald-200">•</span>
-            <Link to="/filterpage" className="hover:text-emerald-200 transition-colors">
+            <Link
+              to="/filterpage"
+              className="hover:text-emerald-200 transition-colors"
+            >
               All Products
             </Link>
           </div>
@@ -114,7 +124,10 @@ export function Header() {
         </Link>
 
         {/* Desktop search bar */}
-        <form onSubmit={handleSearch} className="hidden md:flex flex-1 max-w-xl mx-auto">
+        <form
+          onSubmit={handleSearch}
+          className="hidden md:flex flex-1 max-w-xl mx-auto"
+        >
           <div className="relative flex w-full items-center">
             <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-muted-foreground" />
             <input
@@ -128,7 +141,7 @@ export function Header() {
             {searchTerm && (
               <button
                 type="button"
-                onClick={() => setSearchTerm('')}
+                onClick={() => setSearchTerm("")}
                 className="absolute right-[4.5rem] text-muted-foreground hover:text-foreground p-1"
                 aria-label="Clear search"
               >
@@ -150,14 +163,20 @@ export function Header() {
           <Button
             variant="ghost"
             size="icon"
-            className="relative hidden sm:inline-flex"
-            onClick={() => navigate(isUserAuthenticated ? '/userprofile?tab=wishlist' : '/filterpage')}
+            className="relative sm:inline-flex"
+            onClick={() =>
+              navigate(
+                isUserAuthenticated
+                  ? "/userprofile?tab=wishlist"
+                  : "/filterpage",
+              )
+            }
             aria-label={`Wishlist (${wishlistCount})`}
           >
             <Heart className="h-5 w-5" />
             {wishlistCount > 0 && (
               <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
-                {wishlistCount > 9 ? '9+' : wishlistCount}
+                {wishlistCount > 9 ? "9+" : wishlistCount}
               </span>
             )}
           </Button>
@@ -170,13 +189,13 @@ export function Header() {
             variant="ghost"
             size="icon"
             className="relative sm:hidden"
-            onClick={() => navigate('/productcart')}
+            onClick={() => navigate("/productcart")}
             aria-label={`Cart (${itemCount})`}
           >
             <ShoppingCart className="h-5 w-5" />
             {itemCount > 0 && (
               <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-white">
-                {itemCount > 9 ? '9+' : itemCount}
+                {itemCount > 9 ? "9+" : itemCount}
               </span>
             )}
           </Button>
@@ -190,33 +209,42 @@ export function Header() {
                   className="inline-flex items-center gap-2 rounded-full border border-border bg-white p-1 pr-3 text-sm font-medium text-foreground transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-ring/25"
                 >
                   <Avatar className="h-7 w-7">
-                    <AvatarImage src={getImageUrl(user?.picture)} alt={user?.username || 'User'} />
-                    <AvatarFallback className="text-xs">{userInitial}</AvatarFallback>
+                    <AvatarImage
+                      src={getImageUrl(user?.picture)}
+                      alt={user?.username || "User"}
+                    />
+                    <AvatarFallback className="text-xs">
+                      {userInitial}
+                    </AvatarFallback>
                   </Avatar>
                   <span className="hidden lg:inline max-w-[96px] truncate">
-                    {displayName || 'Account'}
+                    {displayName || "Account"}
                   </span>
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
                 <DropdownMenuLabel>
                   <p className="text-sm font-semibold text-foreground truncate">
-                    {user?.username || 'Customer'}
+                    {user?.username || "Customer"}
                   </p>
                   {user?.mobileno && (
-                    <p className="text-xs font-normal text-muted-foreground">+91 {user.mobileno}</p>
+                    <p className="text-xs font-normal text-muted-foreground">
+                      +91 {user.mobileno}
+                    </p>
                   )}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => navigate('/userprofile')}>
+                <DropdownMenuItem onClick={() => navigate("/userprofile")}>
                   <User className="h-4 w-4 text-muted-foreground" />
                   My Profile
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate('/userprofile?tab=wishlist')}>
+                <DropdownMenuItem
+                  onClick={() => navigate("/userprofile?tab=wishlist")}
+                >
                   <Heart className="h-4 w-4 text-muted-foreground" />
                   Wishlist ({wishlistCount})
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate('/productcart')}>
+                <DropdownMenuItem onClick={() => navigate("/productcart")}>
                   <ShoppingCart className="h-4 w-4 text-muted-foreground" />
                   My Cart ({itemCount})
                 </DropdownMenuItem>
@@ -231,7 +259,7 @@ export function Header() {
             <Button
               variant="soft"
               size="sm"
-              onClick={() => navigate('/loginscreen')}
+              onClick={() => navigate("/loginscreen")}
               className="rounded-full px-3.5"
             >
               <User className="h-4 w-4" />
@@ -268,17 +296,24 @@ export function Header() {
           <SheetHeader className="bg-primary text-white border-none p-5">
             <div className="flex items-center gap-3">
               <Avatar className="h-12 w-12 border-2 border-white/40">
-                <AvatarImage src={getImageUrl(user?.picture)} alt={user?.username || 'Guest'} />
-                <AvatarFallback className="bg-emerald-800 text-white">{userInitial}</AvatarFallback>
+                <AvatarImage
+                  src={getImageUrl(user?.picture)}
+                  alt={user?.username || "Guest"}
+                />
+                <AvatarFallback className="bg-emerald-800 text-white">
+                  {userInitial}
+                </AvatarFallback>
               </Avatar>
               <div className="min-w-0">
                 <SheetTitle className="text-white truncate">
-                  {isUserAuthenticated ? user?.username || 'Customer' : 'Welcome to MedBazzar'}
+                  {isUserAuthenticated
+                    ? user?.username || "Customer"
+                    : "Welcome to MedBazzar"}
                 </SheetTitle>
                 <p className="text-xs text-emerald-100 truncate">
                   {isUserAuthenticated && user?.mobileno
                     ? `+91 ${user.mobileno}`
-                    : 'Sign in for faster checkout'}
+                    : "Sign in for faster checkout"}
                 </p>
               </div>
             </div>
@@ -286,12 +321,24 @@ export function Header() {
 
           <nav className="flex-1 overflow-y-auto p-3 space-y-1">
             {[
-              { label: 'Home', icon: Home, to: '/' },
-              { label: 'Shop All Products', icon: LayoutGrid, to: '/filterpage' },
-              { label: `My Cart (${itemCount})`, icon: ShoppingCart, to: '/productcart' },
-              { label: `Wishlist (${wishlistCount})`, icon: Heart, to: '/userprofile?tab=wishlist' },
+              { label: "Home", icon: Home, to: "/" },
+              {
+                label: "Shop All Products",
+                icon: LayoutGrid,
+                to: "/filterpage",
+              },
+              {
+                label: `My Cart (${itemCount})`,
+                icon: ShoppingCart,
+                to: "/productcart",
+              },
+              {
+                label: `Wishlist (${wishlistCount})`,
+                icon: Heart,
+                to: "/userprofile?tab=wishlist",
+              },
               ...(isUserAuthenticated
-                ? [{ label: 'My Profile', icon: User, to: '/userprofile' }]
+                ? [{ label: "My Profile", icon: User, to: "/userprofile" }]
                 : []),
             ].map((item) => (
               <button
@@ -311,7 +358,11 @@ export function Header() {
 
           <div className="border-t border-border p-4">
             {isUserAuthenticated ? (
-              <Button variant="outline" className="w-full text-destructive hover:text-destructive hover:bg-destructive-soft" onClick={handleLogout}>
+              <Button
+                variant="outline"
+                className="w-full text-destructive hover:text-destructive hover:bg-destructive-soft"
+                onClick={handleLogout}
+              >
                 <LogOut className="h-4 w-4" />
                 Sign Out
               </Button>
@@ -320,7 +371,7 @@ export function Header() {
                 className="w-full"
                 onClick={() => {
                   setMobileOpen(false);
-                  navigate('/loginscreen');
+                  navigate("/loginscreen");
                 }}
               >
                 Sign In / Register
