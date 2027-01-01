@@ -32,6 +32,7 @@ async function postAuth(path: string, body: unknown): Promise<{ ok: boolean; sta
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
   });
   let data: AuthApiResponse = {};
   try {
