@@ -47,7 +47,7 @@ export default function AdminLogin() {
     setLoading(false);
 
     if (res.ok && res.status && res.data && !Array.isArray(res.data)) {
-      loginAdmin(res.data);
+      loginAdmin(res.data, res.data.token);
       toast.success('Signed in to Admin Portal');
       navigate(redirectTo, { replace: true });
     } else {

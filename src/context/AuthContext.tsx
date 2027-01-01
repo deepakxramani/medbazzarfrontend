@@ -21,8 +21,9 @@ interface AuthContextValue {
   logoutUser: () => void;
 
   admin: AdminUser | null;
+  adminToken: string | null;
   isAdminAuthenticated: boolean;
-  loginAdmin: (adminData: AdminUser) => void;
+  loginAdmin: (adminData: AdminUser, jwtToken?: string) => void;
   logoutAdmin: () => void;
 }
 
@@ -57,10 +58,19 @@ function loadInitialAdmin(): AdminUser | null {
   return null;
 }
 
+function loadInitialAdminToken(): string | null {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.ADMIN_TOKEN) || null;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(loadInitialUser);
   const [token, setToken] = useState<string | null>(loadInitialToken);
   const [admin, setAdmin] = useState<AdminUser | null>(loadInitialAdmin);
+  const [adminToken, setAdminToken] = useState<string | null>(loadInitialAdminToken);
 
   useEffect(() => {
     try {
@@ -100,6 +110,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [admin]);
 
+  useEffect(() => {
+    try {
+      if (adminToken) {
+        localStorage.setItem(STORAGE_KEYS.ADMIN_TOKEN, adminToken);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.ADMIN_TOKEN);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [adminToken]);
+
   const loginUser = useCallback((userData: UserProfile, jwtToken?: string) => {
     setUser(userData);
     if (jwtToken) setToken(jwtToken);
@@ -114,12 +136,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
   }, []);
 
-  const loginAdmin = useCallback((adminData: AdminUser) => {
+  const loginAdmin = useCallback((adminData: AdminUser, jwtToken?: string) => {
     setAdmin(adminData);
+    const nextToken = jwtToken || adminData.token;
+    if (nextToken) setAdminToken(nextToken);
   }, []);
 
   const logoutAdmin = useCallback(() => {
     setAdmin(null);
+    setAdminToken(null);
   }, []);
 
   const displayName = useMemo(() => {
@@ -138,11 +163,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       updateUser,
       logoutUser,
       admin,
-      isAdminAuthenticated: Boolean(admin?.emailid || admin?.adminname),
+      adminToken,
+      isAdminAuthenticated: Boolean((admin?.emailid || admin?.adminname) && adminToken),
       loginAdmin,
       logoutAdmin,
     }),
-    [user, token, displayName, loginUser, updateUser, logoutUser, admin, loginAdmin, logoutAdmin],
+    [user, token, displayName, loginUser, updateUser, logoutUser, admin, adminToken, loginAdmin, logoutAdmin],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

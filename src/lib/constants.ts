@@ -2,6 +2,7 @@ export const STORAGE_KEYS = {
   USER: 'medbazzar_user',
   TOKEN: 'medbazzar_token',
   ADMIN: 'medbazzar_admin',
+  ADMIN_TOKEN: 'medbazzar_admin_token',
   CART: 'medbazzar_cart',
   WISHLIST: 'medbazzar_wishlist',
   // Legacy keys for seamless one-time migration

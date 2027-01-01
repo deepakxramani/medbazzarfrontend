@@ -11,10 +11,24 @@ const apiClient = axios.create({
   },
 });
 
-// Automatically attach JWT token to outgoing requests when signed in
+const ADMIN_PREFIXES = [
+  'category/',
+  'subcategory/',
+  'brands/',
+  'products/',
+  'productdetails/',
+  'banner/',
+  'concern/',
+];
+
+// Automatically attach the matching JWT token (admin vs user) on outgoing requests
 apiClient.interceptors.request.use((config) => {
   try {
-    const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+    const cleanUrl = (config.url || '').replace(/^\/+/, '');
+    const isAdminRoute = ADMIN_PREFIXES.some((prefix) => cleanUrl.startsWith(prefix));
+    const userToken = localStorage.getItem(STORAGE_KEYS.TOKEN);
+    const adminToken = localStorage.getItem(STORAGE_KEYS.ADMIN_TOKEN);
+    const token = isAdminRoute ? adminToken || userToken : userToken || adminToken;
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }

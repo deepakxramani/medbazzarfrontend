@@ -110,6 +110,7 @@ export interface AdminUser {
   emailid?: string;
   mobileno?: string;
   picture?: string;
+  token?: string;
 }
 
 export type SortOption =
