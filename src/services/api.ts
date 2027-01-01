@@ -19,18 +19,39 @@ const ADMIN_PREFIXES = [
   'productdetails/',
   'banner/',
   'concern/',
+  'admin/',
 ];
 
-// Automatically attach the matching JWT token (admin vs user) on outgoing requests
+const PUBLIC_PATHS = [
+  'admin/check_admin_login',
+  'auth/send-otp',
+  'auth/verify-otp',
+  'health',
+];
+
+// Strictly scope JWT tokens by route (principle of least privilege — never leak one role's token to another)
 apiClient.interceptors.request.use((config) => {
   try {
-    const cleanUrl = (config.url || '').replace(/^\/+/, '');
-    const isAdminRoute = ADMIN_PREFIXES.some((prefix) => cleanUrl.startsWith(prefix));
-    const userToken = localStorage.getItem(STORAGE_KEYS.TOKEN);
-    const adminToken = localStorage.getItem(STORAGE_KEYS.ADMIN_TOKEN);
-    const token = isAdminRoute ? adminToken || userToken : userToken || adminToken;
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+    const cleanUrl = (config.url || '').replace(/^\/+/, '').split('?')[0];
+
+    // Never send any Authorization header to public/login endpoints
+    if (PUBLIC_PATHS.includes(cleanUrl) || cleanUrl.startsWith('userinterface/')) {
+      delete config.headers.Authorization;
+      return config;
+    }
+
+    if (ADMIN_PREFIXES.some((prefix) => cleanUrl.startsWith(prefix))) {
+      const adminToken = localStorage.getItem(STORAGE_KEYS.ADMIN_TOKEN);
+      if (adminToken) config.headers.Authorization = `Bearer ${adminToken}`;
+      else delete config.headers.Authorization;
+      return config;
+    }
+
+    if (cleanUrl.startsWith('users/')) {
+      const userToken = localStorage.getItem(STORAGE_KEYS.TOKEN);
+      if (userToken) config.headers.Authorization = `Bearer ${userToken}`;
+      else delete config.headers.Authorization;
+      return config;
     }
   } catch {
     // Ignore storage errors
