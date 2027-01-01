@@ -50,7 +50,11 @@ apiClient.interceptors.request.use((config) => {
       return config;
     }
 
-    if (cleanUrl.startsWith("users/") || cleanUrl.startsWith("cart/")) {
+    if (
+      cleanUrl.startsWith("users/") ||
+      cleanUrl === "cart" ||
+      cleanUrl.startsWith("cart/")
+    ) {
       const userToken = localStorage.getItem(STORAGE_KEYS.TOKEN);
       if (userToken) config.headers.Authorization = `Bearer ${userToken}`;
       else delete config.headers.Authorization;
